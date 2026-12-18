@@ -1,6 +1,10 @@
 <script setup>
-import { computed, ref, watch } from 'vue'
+import AdminSectionHeader from './AdminSectionHeader.vue'
+import { computed, defineAsyncComponent, ref, watch } from 'vue'
 import AdminImagePicker from './AdminImagePicker.vue'
+const AdminRichEditor = defineAsyncComponent(() => import('./AdminRichEditor.vue'))
+import { paragraphsToHtml, safeRichLink } from '../../rich-content-policy.js'
+import { htmlToParagraphs } from '../../rich-content.js'
 
 const props = defineProps({
   kind: { type: String, required: true },
@@ -9,7 +13,7 @@ const props = defineProps({
   uploadImage: { type: Function, required: true },
 })
 
-const emit = defineEmits(['save', 'delete', 'save-article-details', 'dirty-change'])
+const emit = defineEmits(['save', 'delete', 'save-article', 'dirty-change'])
 const copy = (value) => JSON.parse(JSON.stringify(value))
 const draft = ref(copy(props.record))
 const detailDraft = ref(copy(props.articleDetails || { id: props.record.id, sourcePage: props.record.path, paragraphs: [], files: [], contentStatus: 'empty' }))
@@ -20,9 +24,14 @@ const serviceLines = ref((draft.value.services || []).join('\n'))
 const rawMode = ref(false)
 const rawText = ref('')
 const detailRawText = ref(JSON.stringify(detailDraft.value, null, 2))
+const detailHtml = ref(detailDraft.value.contentHtml ?? paragraphsToHtml(detailDraft.value.paragraphs))
+const initialHtml = ref(detailHtml.value)
+const englishHtml = ref(detailDraft.value.englishContentHtml ?? paragraphsToHtml(detailDraft.value.englishParagraphs))
+const initialEnglishHtml = ref(englishHtml.value)
+const englishOpen = ref(false)
+const detailRawMode = ref(false)
 const uploadError = ref('')
 const uploading = ref(false)
-const savingDetails = ref(false)
 
 const isProject = computed(() => props.kind === 'projects')
 const publicVisibility = computed({
@@ -41,7 +50,7 @@ const dirty = computed(() => JSON.stringify(draft.value) !== JSON.stringify(prop
     || lines(tagLines.value).join('\n') !== (props.record.tags || []).join('\n')
     || lines(serviceLines.value).join('\n') !== (props.record.services || []).join('\n')))
   || (props.kind === 'articles' && (JSON.stringify(detailDraft.value) !== JSON.stringify(initialDetailDraft.value)
-    || detailRawText.value !== JSON.stringify(initialDetailDraft.value, null, 2))))
+    || detailHtml.value !== initialHtml.value || englishHtml.value !== initialEnglishHtml.value || (detailRawMode.value && detailRawText.value !== JSON.stringify(detailDraft.value, null, 2)))))
 
 watch(() => props.record, (value) => {
   draft.value = copy(value)
@@ -55,6 +64,11 @@ watch(() => props.articleDetails, (value) => {
   detailDraft.value = copy(value || { id: props.record.id, sourcePage: props.record.path, paragraphs: [], files: [], contentStatus: 'empty' })
   initialDetailDraft.value = copy(detailDraft.value)
   detailRawText.value = JSON.stringify(detailDraft.value, null, 2)
+  detailHtml.value = detailDraft.value.contentHtml ?? paragraphsToHtml(detailDraft.value.paragraphs)
+  initialHtml.value = detailHtml.value
+  englishHtml.value = detailDraft.value.englishContentHtml ?? paragraphsToHtml(detailDraft.value.englishParagraphs)
+  initialEnglishHtml.value = englishHtml.value
+  detailRawMode.value = false
 }, { deep: true })
 watch(dirty, (value) => emit('dirty-change', value))
 watch([imageLines, tagLines, serviceLines], () => {
@@ -77,7 +91,7 @@ function syncProjectArrays() {
 function toggleRaw() {
   uploadError.value = ''
   if (!rawMode.value) {
-    syncProjectArrays()
+    if (isProject.value) syncProjectArrays()
     rawText.value = JSON.stringify(draft.value, null, 2)
     rawMode.value = true
     return
@@ -111,7 +125,23 @@ function saveRecord() {
       value.images = value.timeline.map((entry) => entry.image).filter(Boolean)
       value.updatedAt = value.timeline[0]?.date || value.updatedAt
     }
-    emit('save', copy(value))
+    if (props.kind === 'articles') {
+      if (detailRawMode.value) applyDetailRaw()
+      const details = copy(detailDraft.value)
+      if (detailHtml.value !== initialHtml.value) {
+        details.contentHtml = detailHtml.value
+        details.paragraphs = htmlToParagraphs(detailHtml.value)
+      }
+      if (englishHtml.value !== initialEnglishHtml.value) {
+        details.englishContentHtml = englishHtml.value
+        details.englishParagraphs = htmlToParagraphs(englishHtml.value)
+      }
+      if ((details.files || []).some((file) => [file.sourceUrl, file.sourcePage].some((url) => url && !safeRichLink(url)))) {
+        uploadError.value = 'نشانی پیوست‌ها را بررسی کنید.'
+        return
+      }
+      emit('save-article', { record: copy(value), details })
+    } else emit('save', copy(value))
   } catch (error) {
     uploadError.value = error.message === 'identity' ? 'شناسه و منبع رکورد ثابت می‌مانند.' : 'JSON را بررسی کنید؛ ساختار ذخیره‌شده معتبر نیست.'
   }
@@ -203,33 +233,52 @@ async function uploadSelected(event) {
   }
 }
 
-function saveArticleDetails() {
-  try {
-    const value = JSON.parse(detailRawText.value)
-    if (!value || typeof value !== 'object' || Array.isArray(value) || value.id !== props.record.id) throw new Error('invalid')
-    detailDraft.value = value
-    savingDetails.value = true
-    emit('save-article-details', copy(value))
-    window.setTimeout(() => { savingDetails.value = false }, 700)
-  } catch {
-    uploadError.value = 'اطلاعات متن و پیوست‌ها JSON معتبر با شناسهٔ همین مقاله باشد.'
+function toggleDetailRaw() {
+  uploadError.value = ''
+  if (!detailRawMode.value) {
+    const details = copy(detailDraft.value)
+    if (detailHtml.value !== initialHtml.value) {
+      details.contentHtml = detailHtml.value
+      details.paragraphs = htmlToParagraphs(detailHtml.value)
+    }
+    if (englishHtml.value !== initialEnglishHtml.value) {
+      details.englishContentHtml = englishHtml.value
+      details.englishParagraphs = htmlToParagraphs(englishHtml.value)
+    }
+    detailRawText.value = JSON.stringify(details, null, 2)
+    detailRawMode.value = true
+  } else {
+    try { applyDetailRaw() } catch { uploadError.value = 'ساختار JSON و شناسهٔ مقاله را بررسی کنید.' }
   }
+}
+function applyDetailRaw() {
+  const value = JSON.parse(detailRawText.value)
+  if (!value || typeof value !== 'object' || Array.isArray(value) || value.id !== props.record.id
+    || !Array.isArray(value.paragraphs) || !Array.isArray(value.files)) throw new Error('invalid')
+  detailDraft.value = value
+  detailHtml.value = value.contentHtml ?? paragraphsToHtml(value.paragraphs)
+  englishHtml.value = value.englishContentHtml ?? paragraphsToHtml(value.englishParagraphs)
+  detailRawMode.value = false
+}
+function addAttachment() {
+  detailDraft.value.files ||= []
+  detailDraft.value.files.push({ name: '', sourceUrl: '', sourcePage: '' })
+}
+function removeAttachment(index) {
+  detailDraft.value.files.splice(index, 1)
 }
 </script>
 
 <template>
   <section class="record-editor" :aria-label="`ویرایش ${recordTitle}`">
-    <header class="record-editor-head">
-      <div>
-        <span class="admin-eyebrow">{{ isProject ? 'پروژهٔ شرکت یا گزارش کارگاهی' : 'مقاله' }} <span dir="ltr">/ {{ record.id }}</span></span>
-        <h2>{{ recordTitle }}</h2>
-        <p>شناسه و منبع رکورد ثابت‌اند؛ تغییرهای دیگر با ذخیرهٔ صریح در نسخهٔ محلی ثبت می‌شوند.</p>
-      </div>
-      <div class="record-actions">
-        <button class="admin-button admin-button-secondary" type="button" @click="toggleRaw">{{ rawMode ? 'بازگشت به فرم' : 'ویرایش کامل داده' }}</button>
-        <button class="admin-button admin-button-danger" type="button" @click="emit('delete')">حذف از سایت</button>
-      </div>
-    </header>
+    <AdminSectionHeader :title="recordTitle" :eyebrow="isProject ? 'ویرایش پروژه و گزارش' : 'ویرایش مقاله'"
+      :icon="isProject ? 'i-lucide-building-2' : 'i-lucide-book-open'"
+      :description="`شناسهٔ رکورد: ${record.id}`">
+      <template #actions>
+        <UButton color="neutral" variant="outline" icon="i-lucide-braces" @click="toggleRaw">{{ rawMode ? 'بازگشت به فرم' : 'ویرایش کامل داده' }}</UButton>
+        <UButton color="error" variant="ghost" icon="i-lucide-trash-2" @click="emit('delete')">حذف از سایت</UButton>
+      </template>
+    </AdminSectionHeader>
 
     <div v-if="rawMode" class="admin-field raw-field">
       <label :for="`raw-${kind}-${record.id}`">همهٔ فیلدهای رکورد <span dir="ltr">JSON</span></label>
@@ -310,16 +359,33 @@ function saveArticleDetails() {
         <label class="admin-button admin-button-secondary upload-control">{{ uploading ? 'در حال بارگذاری…' : 'انتخاب تصویر' }}<input type="file" accept="image/jpeg,image/png,image/webp,image/avif" :disabled="uploading" @change="uploadSelected"></label>
       </div>
       <section class="article-detail-editor" aria-labelledby="article-content-title">
-        <div class="admin-section-head"><div><span class="admin-eyebrow">متن کامل و پیوست‌ها</span><h3 id="article-content-title">محتوای مقاله</h3></div><button type="button" class="admin-button admin-button-secondary" :disabled="savingDetails" @click="saveArticleDetails">ذخیرهٔ متن و پیوست‌ها</button></div>
-        <label class="admin-field"><span class="sr-only">محتوای کامل مقاله در قالب JSON</span><textarea v-model="detailRawText" dir="ltr" spellcheck="false" rows="14" aria-label="متن کامل و پیوست‌های مقاله به شکل JSON"></textarea></label>
-        <p>بخش متن، وضعیت بایگانی و فهرست پیوست‌ها کامل در دسترس است. پیوندهای دانلود منبع که در بایگانی موجود نیستند، از سایت عمومی فعال نمی‌شوند.</p>
+        <div class="admin-section-head"><div><span class="admin-eyebrow">متن کامل و پیوست‌ها</span><h3 id="article-content-title">محتوای مقاله</h3></div><UButton color="neutral" variant="outline" @click="toggleDetailRaw">{{ detailRawMode ? 'بازگشت به ویرایشگر' : 'دادهٔ پیشرفته' }}</UButton></div>
+        <label v-if="detailRawMode" class="admin-field">دادهٔ مقاله (JSON)<textarea v-model="detailRawText" dir="ltr" spellcheck="false" rows="14"></textarea></label>
+        <template v-else>
+          <AdminRichEditor v-model="detailHtml" :upload-image="uploadImage" label="متن مقاله" />
+          <details @toggle="englishOpen = $event.target.open">
+            <summary>متن انگلیسی مقاله</summary>
+            <AdminRichEditor v-if="englishOpen" v-model="englishHtml" :upload-image="uploadImage" direction="ltr" label="متن انگلیسی مقاله" />
+          </details>
+          <label class="admin-field">وضعیت بایگانی<input v-model="detailDraft.contentStatus"></label>
+          <div class="admin-section-head"><h3>منابع و پیوست‌ها</h3><UButton color="neutral" variant="outline" icon="i-lucide-plus" @click="addAttachment">افزودن پیوست</UButton></div>
+          <div v-for="(file, index) in detailDraft.files" :key="index" class="attachment-edit">
+            <label class="admin-field">نام پیوست<input v-model="file.name"></label>
+            <label class="admin-field">پیوند فایل یا منبع<input v-model="file.sourceUrl" dir="ltr"></label>
+            <label class="admin-field">صفحهٔ منبع<input v-model="file.sourcePage" dir="ltr"></label>
+            <label class="admin-field">ناشر<input v-model="file.publisher"></label>
+            <label class="admin-field">ویرایش<input v-model="file.edition"></label>
+            <UButton color="error" variant="ghost" @click="removeAttachment(index)">حذف پیوست</UButton>
+          </div>
+          <p>متن و پیوست‌ها همراه با اطلاعات مقاله ذخیره می‌شوند.</p>
+        </template>
       </section>
     </template>
 
     <p v-if="uploadError" class="admin-error" role="alert">{{ uploadError }}</p>
     <footer class="record-editor-footer">
       <span class="admin-help">ذخیره‌سازی در همین رایانه انجام می‌شود؛ بازسازی و همگام‌سازی تلگرام ویرایش دستی را حفظ می‌کند.</span>
-      <button class="admin-button admin-button-primary" type="button" @click="saveRecord">ذخیرهٔ اطلاعات</button>
+      <UButton icon="i-lucide-save" @click="saveRecord">ذخیرهٔ اطلاعات</UButton>
     </footer>
   </section>
 </template>
@@ -328,7 +394,7 @@ function saveArticleDetails() {
 .record-editor { display: grid; gap: var(--space-6); min-width: 0; }
 .record-editor-head, .admin-section-head, .record-editor-footer, .timeline-edit-head, .admin-image-tools { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); }
 .record-editor-head { padding-bottom: var(--space-4); border-bottom: 1px solid var(--border-subtle); }
-.record-editor-head h2, .admin-section-head h3 { margin: var(--space-1) 0; color: var(--text-primary); font-size: var(--text-record-title); }
+.record-editor-head h2, .admin-section-head h3 { margin: var(--space-1) 0; color: var(--text-primary); font-size: var(--text-record-title); font-weight: var(--weight-semibold); }
 .record-editor-head p, .admin-section-head p, .admin-image-tools small, .admin-help, .admin-empty-note, .admin-field p, .article-detail-editor > p { margin: 0; color: var(--text-secondary); font-size: var(--text-small); line-height: var(--line-body); }
 .admin-eyebrow { color: var(--brand-green); font-size: var(--text-caption); letter-spacing: .06em; }
 .record-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
@@ -361,6 +427,7 @@ function saveArticleDetails() {
 .admin-image-grid code { overflow-wrap: anywhere; color: var(--text-secondary); font-size: var(--text-caption); }
 .text-button { min-height: 40px; padding: var(--space-1) var(--space-2); border: 0; background: none; color: var(--status-danger); font: inherit; font-size: var(--text-small); cursor: pointer; }
 .timeline-editor, .article-detail-editor { display: grid; gap: var(--space-4); padding-top: var(--space-4); border-top: 1px solid var(--border-subtle); }
+.attachment-edit { display: grid; gap: .75rem; border: 1px solid var(--ui-border); border-radius: .5rem; padding: 1rem; }
 .timeline-edit-card { display: grid; gap: var(--space-3); padding: var(--space-4); border: 1px solid var(--border-subtle); background: var(--surface-ivory); }
 .timeline-edit-head strong { color: var(--text-primary); }
 .article-detail-editor .admin-field textarea { font-family: var(--font-mono); font-size: var(--text-small); }

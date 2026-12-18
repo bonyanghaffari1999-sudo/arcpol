@@ -78,7 +78,7 @@ function textLanguage(value, dictionary) { return isEnglish() && dictionary[valu
       </SectionHeading>
       <TeamResponsibilitiesGrid :items="teamRoles" :locale="locale" />
       <div class="about-team-actions">
-        <a :href="locale === 'en' ? '/services?lang=en' : '/services'" class="about-team-primary">{{ text('مشاهدهٔ خدمات مهندسی', aboutTextEn) }} <span aria-hidden="true">←</span></a>
+        <a :href="locale === 'en' ? '/services?lang=en' : '/services'" class="about-team-primary">{{ text('مشاهدهٔ خدمات مهندسی', aboutTextEn) }} <span aria-hidden="true"><SiteIcon name="arrow-left" /></span></a>
         <a :href="locale === 'en' ? '/contact?lang=en' : '/contact'" class="about-team-secondary">{{ text('درخواست مشاوره', aboutTextEn) }}</a>
       </div>
     </section>

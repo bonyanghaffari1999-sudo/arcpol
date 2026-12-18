@@ -6,7 +6,7 @@ export const company = {
   positioning: 'از نقشه و آزمایش تا نظارت و اجرا؛ متناسب با نیاز پروژه.',
   intro: 'تهیهٔ نقشه‌های مصوب، اجرایی و چون‌ساخت، در کنار نظارت و اجرای بخش‌های مختلف ساختمان.',
   instagram: 'https://www.instagram.com/enghafari',
-  officePhone: '02634201290',
+  officePhone: '09126603074',
   directPhone: '09122631207',
   officeAddress: 'کرج، خیابان بهشتی، مابین میدان سپاه و سه‌راه گوهردشت، نبش خیابان گلستان، ساختمان پاسارگاد، طبقهٔ ۵، واحدهای ۵۰۲ و ۵۰۳',
 }
@@ -50,9 +50,9 @@ export const teamDirectory = [
     id: 'middle-managers',
     title: 'مدیران میانی',
     members: [
-      { id: 'internal-manager', name: 'آرزو دارابی', role: 'مدیر داخلی', photoKey: 'teamPhoto04' },
-      { id: 'finance-manager', name: 'فهیمه دارابی', role: 'مدیر مالی', photoKey: 'teamPhoto05' },
       { id: 'design-lab-manager', name: 'ترانه اسماعیلی', role: 'مدیر شرکت‌های طراحی و خدمات آزمایشگاهی', photoKey: 'teamPhoto06' },
+      { id: 'finance-manager', name: 'فهیمه دارابی', role: 'مدیر مالی', photoKey: 'teamPhoto05' },
+      { id: 'internal-manager', name: 'آرزو دارابی', role: 'مدیر داخلی', photoKey: 'teamPhoto04' },
       { id: 'executive-manager', name: 'پویا جهان بین', role: 'مدیر اجرایی', photoKey: 'teamPhoto07' },
     ],
   },

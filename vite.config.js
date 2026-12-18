@@ -5,6 +5,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
+import ui from '@nuxt/ui/vite'
 import { localAdminApi } from './scripts/local-admin-api.mjs'
 
 const projectRoot = path.dirname(fileURLToPath(import.meta.url))
@@ -64,9 +65,10 @@ function watchTelegramExport() {
   }
 }
 
-export default defineConfig({
-  plugins: [vue(), localAdminApi(projectRoot), watchTelegramExport()],
+export default defineConfig(({ isPreview }) => ({
+  plugins: [vue(), ...(!isPreview ? [ui({ router: false, dts: false, ui: { colors: { primary: 'green', neutral: 'zinc' } } })] : []), localAdminApi(projectRoot), watchTelegramExport()],
   build: {
+    copyPublicDir: process.env.ARCPOL_SKIP_PUBLIC_COPY !== 'true',
     rollupOptions: {
       output: {
         manualChunks(id) {
@@ -84,6 +86,6 @@ export default defineConfig({
   },
   preview: {
     host: '127.0.0.1',
-    allowedHosts: ['notify-slideshow-confident-colleagues.trycloudflare.com'],
+    allowedHosts: ['notify-slideshow-confident-colleagues.trycloudflare.com', 'arcpol.localhost'],
   },
-})
+}))

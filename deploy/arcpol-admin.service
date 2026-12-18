@@ -1,0 +1,37 @@
+[Unit]
+Description=ARCPOL authenticated site administration
+After=network.target
+
+[Service]
+Type=simple
+User=arcpolsvc
+Group=arcpolsvc
+WorkingDirectory=/home/bonyan/arcpol
+Environment=NODE_ENV=production
+Environment=ARCPOL_REMOTE_ADMIN=true
+LoadCredential=admin-proxy-key:/etc/arcpol/admin-proxy-key
+Environment=SEO_OUTPUT_DIR=/var/www/arcpol
+Environment=VITE_SITE_ORIGIN=https://arcpol.com
+ExecStart=/home/bonyan/arcpol/node_modules/.bin/vite preview --host 127.0.0.1 --port 8000 --strictPort
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+ProtectKernelLogs=yes
+ProtectClock=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+LockPersonality=yes
+CapabilityBoundingSet=
+ReadWritePaths=/home/bonyan/arcpol/.local-data /home/bonyan/arcpol/public/uploads /home/bonyan/arcpol/tmp /home/bonyan/arcpol/data /var/www/arcpol
+ReadWritePaths=/home/bonyan/arcpol/node_modules/.vite-temp
+UMask=0027
+
+[Install]
+WantedBy=multi-user.target

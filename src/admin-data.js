@@ -15,6 +15,9 @@ export function emptyAdminOverrides() {
     articles: { patches: {}, deleted: [], added: [] },
     articleDetails: { patches: {}, deleted: [], added: [] },
     siteContent: null,
+    seo: { pages: {} },
+    customPages: [],
+    translations: { en: {} },
   }
 }
 
@@ -29,6 +32,13 @@ export function normalizeAdminOverrides(value) {
     articles: { ...defaults.articles, ...(isPlainObject(value.articles) ? value.articles : {}) },
     articleDetails: { ...defaults.articleDetails, ...(isPlainObject(value.articleDetails) ? value.articleDetails : {}) },
     siteContent: isPlainObject(value.siteContent) ? value.siteContent : null,
+    customPages: Array.isArray(value.customPages) ? value.customPages : [],
+    translations: { en: isPlainObject(value.translations?.en) ? value.translations.en : {} },
+    seo: {
+      ...defaults.seo,
+      ...(isPlainObject(value.seo) ? value.seo : {}),
+      pages: isPlainObject(value.seo?.pages) ? value.seo.pages : {},
+    },
   }
 }
 

@@ -9,6 +9,6 @@ defineProps({
 <template>
   <a :href="href" class="button" :class="`button-${variant}`">
     <slot />
-    <span v-if="icon" aria-hidden="true">{{ icon }}</span>
+    <span v-if="icon" aria-hidden="true"><SiteIcon :name="icon" /></span>
   </a>
 </template>

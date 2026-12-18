@@ -22,7 +22,7 @@ const whatsappMessage = computed(() => props.selectedServiceName
     ? `Hello, I would like to discuss ${selectedServiceLabel.value} with ARCPOL.`
     : `سلام، مایل هستم دربارهٔ خدمت «${selectedServiceLabel.value}» با ارک‌پل گفت‌وگو کنم.`
   : '')
-const whatsappLink = computed(() => createWhatsappHref(props.company.directPhone, whatsappMessage.value))
+const whatsappLink = computed(() => createWhatsappHref('09128611193', whatsappMessage.value))
 </script>
 
 <template>
@@ -44,18 +44,21 @@ const whatsappLink = computed(() => createWhatsappHref(props.company.directPhone
           <small>{{ locale === 'en' ? 'The WhatsApp button will open a draft message about this service. Nothing is sent automatically.' : 'دکمهٔ واتساپ پیش‌نویس پیام دربارهٔ این خدمت را باز می‌کند؛ پیامی خودکار ارسال نمی‌شود.' }}</small>
         </div>
         <div class="contact-address">
-          <span>{{ locale === 'en' ? 'Head office address (in Persian)' : 'نشانی دفتر مرکزی' }}</span>
-          <p lang="fa" dir="rtl">{{ localizeDigits(company.officeAddress, locale) }}</p>
+          <span>{{ locale === 'en' ? 'Head office address' : 'نشانی دفتر مرکزی' }}</span>
+          <p :lang="locale" :dir="locale === 'en' ? 'ltr' : 'rtl'">{{ localizeDigits(company.officeAddress, locale) }}</p>
         </div>
-        <div class="contact-phone-list" :aria-label="locale === 'en' ? 'Company phone numbers' : 'شماره‌های تماس شرکت'">
+        <div class="contact-phone-list" :aria-label="locale === 'en' ? 'Company contact details' : 'راه‌های تماس با شرکت'">
           <a v-if="company.officePhone" :href="telephoneHref(company.officePhone)">
-            <span>{{ locale === 'en' ? 'Office phone' : 'تلفن دفتر' }}</span><b dir="ltr">{{ formatIranianPhone(company.officePhone, locale) }}</b><i aria-hidden="true">↗</i>
+            <span>{{ locale === 'en' ? 'Office phone' : 'تلفن دفتر' }}</span><b dir="ltr">{{ formatIranianPhone(company.officePhone, locale) }}</b><i aria-hidden="true"><SiteIcon name="arrow-up-right" /></i>
           </a>
           <a v-if="company.directPhone" :href="telephoneHref(company.directPhone)">
-            <span>{{ locale === 'en' ? 'Company direct line' : 'شمارهٔ مستقیم شرکت' }}</span><b dir="ltr">{{ formatIranianPhone(company.directPhone, locale) }}</b><i aria-hidden="true">↗</i>
+            <span>{{ locale === 'en' ? 'Company direct line' : 'شمارهٔ مستقیم شرکت' }}</span><b dir="ltr">{{ formatIranianPhone(company.directPhone, locale) }}</b><i aria-hidden="true"><SiteIcon name="arrow-up-right" /></i>
+          </a>
+          <a href="mailto:info@arcpol.com">
+            <span>{{ locale === 'en' ? 'Email' : 'رایانامه' }}</span><b dir="ltr">info@arcpol.com</b><i aria-hidden="true"><SiteIcon name="arrow-up-right" /></i>
           </a>
         </div>
-        <a class="social-link" :href="company.instagram" target="_blank" rel="noopener noreferrer">{{ locale === 'en' ? 'Official Instagram' : 'اینستاگرام رسمی' }} <span dir="ltr">@enghafari ↗</span></a>
+        <a class="social-link" :href="company.instagram" target="_blank" rel="noopener noreferrer">{{ locale === 'en' ? 'Official Instagram' : 'اینستاگرام رسمی' }} <span dir="ltr">@enghafari <SiteIcon name="arrow-up-right" /></span></a>
       </div>
 
       <div class="contact-aside">
@@ -63,10 +66,10 @@ const whatsappLink = computed(() => createWhatsappHref(props.company.directPhone
           <div class="coordinate-grid" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
           <div><small dir="ltr">ENGINEERING &amp; CONSTRUCTION</small><strong v-if="locale === 'en'">A clear conversation<br>starts a collaboration.</strong><strong v-else>یک گفت‌وگوی روشن،<br>شروع همکاری است.</strong><span>{{ locale === 'en' ? 'Architecture · Structure · Mechanical · Electrical' : 'معماری · سازه · مکانیک · برق' }}</span></div>
         </div>
-        <p>{{ locale === 'en' ? 'Call or message us on WhatsApp to discuss services. Please contact the office before visiting in person.' : 'برای دریافت اطلاعات یا هماهنگی خدمات، تماس بگیرید یا در واتساپ پیام بفرستید. برای مراجعهٔ حضوری، پیش از حرکت با دفتر هماهنگ کنید.' }}</p>
+        <p>{{ locale === 'en' ? 'Call our office or message us on WhatsApp to discuss services. Please contact the office before visiting in person.' : 'برای دریافت اطلاعات یا هماهنگی خدمات، با دفتر تماس بگیرید یا در واتساپ پیام بفرستید. برای مراجعهٔ حضوری، پیش از حرکت با دفتر هماهنگ کنید.' }}</p>
         <div class="contact-actions">
-          <a v-if="company.directPhone" class="button button-dark" :href="whatsappLink" target="_blank" rel="noopener noreferrer">{{ locale === 'en' ? (selectedServiceName ? 'Discuss this service on WhatsApp' : 'Message on WhatsApp') : (selectedServiceName ? 'گفت‌وگو دربارهٔ این خدمت در واتساپ' : 'پیام در واتساپ') }} <span aria-hidden="true">↗</span></a>
-          <a v-if="company.officePhone" class="button button-outline" :href="telephoneHref(company.officePhone)">{{ locale === 'en' ? 'Call the office' : 'تماس با دفتر' }} <span aria-hidden="true">↗</span></a>
+          <a v-if="company.directPhone" class="button button-dark" :href="whatsappLink" target="_blank" rel="noopener noreferrer">{{ locale === 'en' ? (selectedServiceName ? 'Discuss this service on WhatsApp' : 'Contact on WhatsApp') : (selectedServiceName ? 'گفت‌وگو دربارهٔ این خدمت در واتساپ' : 'ارتباط در واتساپ') }} <span aria-hidden="true"><SiteIcon name="arrow-up-right" /></span></a>
+          <a v-if="company.officePhone" class="button button-outline" :href="telephoneHref(company.officePhone)">{{ locale === 'en' ? 'Call the office' : 'تماس با دفتر' }} <span aria-hidden="true"><SiteIcon name="arrow-up-right" /></span></a>
         </div>
       </div>
     </section>

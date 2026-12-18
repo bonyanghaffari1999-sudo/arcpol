@@ -1,12 +1,49 @@
 import crypto from 'node:crypto'
+import { sanitizeOverrideRichContent } from './rich-content.mjs'
+import { createAdminNotesStore } from './admin-notes.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
+import { regenerateSeoOutput, publicationStatus } from './seo-publication.mjs'
+import { readContentDocuments, publishableDocuments } from './public-content.mjs'
+import { createGoogleServices } from './google-services.mjs'
 import { createMariaDbStore } from './mariadb-store.mjs'
+import { createSeoWorkspaceStore } from './seo-workspace.mjs'
+import { termsVersion } from '../src/terms-version.js'
 
 const MAX_JSON_BYTES = 12 * 1024 * 1024
 const MAX_UPLOAD_BYTES = 12 * 1024 * 1024
 const LOCAL_HOSTS = new Set(['127.0.0.1', '::1', 'localhost', 'arcpol', 'arcpol.localhost'])
+const ADMIN_SESSION_COOKIE = 'arcpol_admin_session'
+const ADMIN_SESSION_TTL_MS = 8 * 60 * 60 * 1000
+const adminSessions = new Map()
+const adminLoginAttempts = new Map()
+
+function parseCookies(header = '') {
+  return Object.fromEntries(String(header).split(';').map((part) => {
+    const index = part.indexOf('=')
+    return index < 0 ? ['', ''] : [part.slice(0, index).trim(), part.slice(index + 1).trim()]
+  }).filter(([name]) => name))
+}
+
+function adminSessionFor(request) {
+  const token = parseCookies(request.headers.cookie)[ADMIN_SESSION_COOKIE]
+  if (!token || !/^[\w-]{40,60}$/.test(token)) return null
+  const key = crypto.createHash('sha256').update(token).digest('hex')
+  const session = adminSessions.get(key)
+  if (!session || session.expiresAt <= Date.now()) {
+    adminSessions.delete(key)
+    return null
+  }
+  return { key, session }
+}
+
+function constantTimeTextEqual(left, right) {
+  const a = Buffer.from(String(left), 'utf8')
+  const b = Buffer.from(String(right), 'utf8')
+  return a.length === b.length && crypto.timingSafeEqual(a, b)
+}
+
 
 function sendJson(response, status, value) {
   response.statusCode = status
@@ -21,11 +58,25 @@ function requestIsLocal(request) {
   return LOCAL_HOSTS.has(address) && LOCAL_HOSTS.has(host)
 }
 
+function trustedAdminProxy(request) {
+  if (process.env.ARCPOL_REMOTE_ADMIN !== 'true') return true
+  let expected = process.env.ARCPOL_ADMIN_PROXY_KEY || ''
+  if (process.env.CREDENTIALS_DIRECTORY) {
+    try { expected = fs.readFileSync(path.join(process.env.CREDENTIALS_DIRECTORY, 'admin-proxy-key'), 'utf8').trim() } catch { return false }
+  }
+  const supplied = request.headers['x-arcpol-admin-proxy-key']
+  if (!expected || typeof supplied !== 'string') return false
+  const left = Buffer.from(expected, 'utf8')
+  const right = Buffer.from(supplied, 'utf8')
+  return left.length === right.length && crypto.timingSafeEqual(left, right)
+}
+
 function sameOriginLocalRequest(request) {
   const origin = request.headers.origin
   if (!origin) return false
   try {
     const parsed = new URL(origin)
+    if (process.env.ARCPOL_REMOTE_ADMIN === 'true' && parsed.origin === new URL(process.env.VITE_SITE_ORIGIN || 'https://arcpol.com').origin) return true
     return LOCAL_HOSTS.has(parsed.hostname.toLowerCase())
       && parsed.host.toLowerCase() === String(request.headers.host || '').toLowerCase()
   } catch {
@@ -38,6 +89,57 @@ function normalizeContactPhone(value) {
     .replace(/[٠-٩]/g, (digit) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(digit)))
   const compact = digits.replace(/[\s()\-]/g, '')
   return /^\+?\d{7,15}$/.test(compact) ? compact : ''
+}
+
+function normalizeSmsMobile(value) {
+  const digits = String(value ?? '').replace(/[۰-۹]/g, (digit) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(digit)))
+    .replace(/[٠-٩]/g, (digit) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(digit)))
+    .replace(/\D/g, '')
+  const local = digits.startsWith('0098') ? `0${digits.slice(4)}`
+    : digits.startsWith('98') && digits.length === 12 ? `0${digits.slice(2)}`
+      : digits.length === 10 && digits.startsWith('9') ? `0${digits}` : digits
+  return /^09\d{9}$/.test(local) ? local : ''
+}
+
+function publicSmsSettings(value = {}) {
+  return {
+    hasApiKey: Boolean(value.apiKey),
+    enabled: value.enabled === true,
+    lineNumber: String(value.lineNumber || ''),
+    autoNotify: value.autoNotify === true,
+    notificationPhone: String(value.notificationPhone || ''),
+    notificationTemplate: String(value.notificationTemplate || ''),
+  }
+}
+
+async function smsIrRequest(apiKey, endpoint, options = {}) {
+  const controller = new AbortController()
+  const timeout = setTimeout(() => controller.abort(), 12000)
+  try {
+    const response = await fetch(`https://api.sms.ir/v1${endpoint}`, {
+      ...options,
+      headers: { 'X-API-KEY': apiKey, Accept: 'application/json', ...(options.body ? { 'Content-Type': 'application/json' } : {}), ...options.headers },
+      signal: controller.signal,
+      redirect: 'error',
+    })
+    const result = await response.json().catch(() => null)
+    if (!response.ok || !result || result.status !== 1) {
+      throw Object.assign(new Error(typeof result?.message === 'string' && result.message.trim() ? result.message.slice(0, 240) : 'پاسخ سرویس SMS.ir موفق نبود.'), { status: 502 })
+    }
+    return result
+  } catch (error) {
+    if (error.status) throw error
+    throw Object.assign(new Error(error.name === 'AbortError' ? 'اتصال به SMS.ir بیش از حد طول کشید.' : 'اتصال امن به SMS.ir برقرار نشد.'), { status: 502 })
+  } finally {
+    clearTimeout(timeout)
+  }
+}
+
+async function sendSmsIr(apiKey, lineNumber, mobile, messageText) {
+  return smsIrRequest(apiKey, '/send/bulk', {
+    method: 'POST',
+    body: JSON.stringify({ lineNumber: Number(lineNumber), messageText, mobiles: [mobile] }),
+  })
 }
 
 function plainText(value, limit) {
@@ -89,7 +191,12 @@ async function writeJsonFile(file, value, backup = false) {
   await fs.promises.rename(temporary, file)
 }
 
-function validOverrides(value) {
+export function validOverrides(value) {
+  const validSeoPages = (pages) => pages && typeof pages === 'object' && !Array.isArray(pages)
+    && Object.entries(pages).every(([route, fields]) => route.startsWith('/') && !route.startsWith('//') && !route.includes('?') && !route.includes('#')
+      && fields && typeof fields === 'object' && !Array.isArray(fields)
+      && ['title', 'description', 'shareTitle', 'shareDescription', 'shareImage', 'shareImageAlt'].every((key) => fields[key] === undefined || (typeof fields[key] === 'string' && fields[key].length <= 1000))
+      && (fields.indexable === undefined || typeof fields.indexable === 'boolean'))
   return value && typeof value === 'object' && !Array.isArray(value)
     && value.version === 1
     && ['projects', 'articles', 'articleDetails'].every((name) => {
@@ -99,6 +206,10 @@ function validOverrides(value) {
         && Array.isArray(collection.deleted) && Array.isArray(collection.added)
     })
     && (value.siteContent === null || (value.siteContent && typeof value.siteContent === 'object' && !Array.isArray(value.siteContent)))
+    && (value.customPages === undefined || (Array.isArray(value.customPages) && value.customPages.length <= 2000))
+    && (value.translations === undefined || (value.translations && typeof value.translations === 'object' && !Array.isArray(value.translations) && value.translations.en && typeof value.translations.en === 'object' && !Array.isArray(value.translations.en)))
+    && (value.seo === undefined || (value.seo && typeof value.seo === 'object' && !Array.isArray(value.seo)
+      && (value.seo.pages === undefined || validSeoPages(value.seo.pages))))
 }
 
 function imageSignatureIsValid(buffer, mimeType) {
@@ -119,12 +230,12 @@ const PRIVATE_IMAGE_MIME = new Map([
 
 function safeMediaName(value) {
   const name = String(value || '')
-  return name.length <= 180 && /^[\w.-]+$/u.test(name) && path.basename(name) === name ? name : null
+  return name !== '.' && name !== '..' && name.length <= 180 && /^[\w.-]+$/u.test(name) && path.basename(name) === name ? name : null
 }
 
 function safeTelegramAttachmentName(value) {
   const name = String(value || '')
-  return name.length <= 180 && /^[\w.@+-]+$/u.test(name) && path.basename(name) === name ? name : null
+  return name !== '.' && name !== '..' && name.length <= 180 && /^[\w.@+-]+$/u.test(name) && path.basename(name) === name ? name : null
 }
 
 function mediaCategory(relativePath) {
@@ -235,6 +346,7 @@ export function localAdminApi(projectRoot) {
   const overridesFile = path.join(projectRoot, 'src', 'admin-overrides.json')
   const feedbackFile = path.join(projectRoot, 'data', 'admin-feedback.json')
   const contactRequestsFile = path.join(projectRoot, '.local-data', 'contact-requests.json')
+  const smsSettingsFile = path.join(projectRoot, '.local-data', 'sms-settings.json')
   const telegramInboxFile = path.join(projectRoot, '.local-data', 'telegram-live-inbox.json')
   const telegramReviewFile = path.join(projectRoot, '.local-data', 'telegram-reviewed.json')
   const telegramPublicationFile = path.join(projectRoot, '.local-data', 'telegram-publication-state.json')
@@ -246,11 +358,44 @@ export function localAdminApi(projectRoot) {
   const privateMediaBackupDirectory = path.join(projectRoot, '.local-data', 'private-team-media-backup')
   const privateMediaTrashDirectory = path.join(projectRoot, '.local-data', 'private-team-media-trash')
   const emptyFeedback = []
+  const contactRequestRateLimits = new Map()
+  const seoWorkspace = createSeoWorkspaceStore(projectRoot, database)
+  const adminNotes = createAdminNotesStore(projectRoot, database)
+  const google = createGoogleServices({ root: projectRoot, database, readJson, seoWorkspace, publish: () => regenerateSeoOutput(projectRoot), origin: process.env.VITE_SITE_ORIGIN || 'https://arcpol.com' })
+
+  function contactRequestIsRateLimited(request) {
+    const now = Date.now()
+    const windowMs = 10 * 60 * 1000
+    const address = String(request.headers['x-real-ip'] || request.socket?.remoteAddress || 'unknown').slice(0, 128)
+    for (const [key, value] of contactRequestRateLimits) {
+      if (now - value.startedAt >= windowMs) contactRequestRateLimits.delete(key)
+    }
+    const current = contactRequestRateLimits.get(address)
+    if (!current || now - current.startedAt >= windowMs) {
+      contactRequestRateLimits.set(address, { startedAt: now, count: 1 })
+      return false
+    }
+    if (current.count >= 5) return true
+    current.count += 1
+    return false
+  }
 
   const middleware = async (request, response, next) => {
     const url = new URL(request.url || '/', 'http://127.0.0.1')
+    if (request.method === 'GET' && url.pathname.startsWith('/content/') && ['bootstrap.json', 'archive.json', 'archive-en.json'].includes(url.pathname.split('/').at(-1))) {
+      try {
+        const name = url.pathname.split('/').at(-1)
+        if (name === 'archive-en.json') return sendJson(response, 200, await readJsonFile(path.join(projectRoot, 'src/i18n/archive-en.json'), {}))
+        const publicState = publishableDocuments(await readContentDocuments(projectRoot))
+        const data = name === 'bootstrap.json' ? { ...publicState.bootstrap, tracking: await google.publicTracking() } : publicState.archive
+        return sendJson(response, 200, data)
+      } catch { return sendJson(response, 503, { error: 'محتوای عمومی آماده نیست.' }) }
+    }
     if (!url.pathname.startsWith('/api/admin/') && url.pathname !== '/api/site-content' && url.pathname !== '/api/feedback' && url.pathname !== '/api/contact-request') return next()
     if (!requestIsLocal(request)) return sendJson(response, 403, { error: 'پنل فقط از همین رایانه در دسترس است.' })
+    if ((url.pathname.startsWith('/api/admin/') || url.pathname === '/api/site-content') && !trustedAdminProxy(request)) {
+      return sendJson(response, 403, { error: 'دسترسی مدیریتی معتبر نیست.' })
+    }
 
     const isMutation = ['POST', 'PUT', 'DELETE'].includes(request.method)
     if (isMutation && !sameOriginLocalRequest(request)) {
@@ -258,13 +403,84 @@ export function localAdminApi(projectRoot) {
     }
 
     try {
+      if (request.method === 'GET' && url.pathname === '/api/admin/session') {
+        return sendJson(response, 200, { authenticated: Boolean(adminSessionFor(request)) })
+      }
+      if (request.method === 'POST' && url.pathname === '/api/admin/login') {
+        const address = String(request.headers['x-real-ip'] || request.socket?.remoteAddress || 'unknown').slice(0, 128)
+        const now = Date.now()
+        const attempts = adminLoginAttempts.get(address)
+        if (attempts?.blockedUntil > now) return sendJson(response, 429, { error: 'تلاش‌های ورود زیاد بود. کمی بعد دوباره امتحان کنید.' })
+        const credentialsDirectory = process.env.CREDENTIALS_DIRECTORY || ''
+        const credentialFile = credentialsDirectory ? path.join(credentialsDirectory, 'admin-login') : process.env.ARCPOL_ADMIN_LOGIN_FILE
+        let configured
+        try { configured = JSON.parse(await fs.promises.readFile(credentialFile, 'utf8')) } catch {
+          return sendJson(response, 503, { error: 'تنظیمات ورود پنل آماده نیست.' })
+        }
+        const input = await readJson(request, 8 * 1024)
+        const username = typeof input?.username === 'string' ? input.username.trim() : ''
+        const password = typeof input?.password === 'string' ? input.password : ''
+        const salt = Buffer.from(String(configured.salt || ''), 'base64')
+        const expected = Buffer.from(String(configured.hash || ''), 'base64')
+        const iterations = Number(configured.iterations)
+        let valid = false
+        if (username && password && salt.length >= 16 && expected.length === 32 && Number.isInteger(iterations) && iterations >= 200000) {
+          const actual = crypto.pbkdf2Sync(password, salt, iterations, 32, 'sha256')
+          valid = constantTimeTextEqual(username, configured.username) && actual.length === expected.length && crypto.timingSafeEqual(actual, expected)
+        }
+        if (!valid) {
+          const failure = attempts?.windowStartedAt > now - 15 * 60 * 1000 ? attempts : { windowStartedAt: now, failures: 0, blockedUntil: 0 }
+          failure.failures += 1
+          if (failure.failures >= 5) failure.blockedUntil = now + 15 * 60 * 1000
+          adminLoginAttempts.set(address, failure)
+          return sendJson(response, 401, { error: 'نام کاربری یا گذرواژه درست نیست.' })
+        }
+        adminLoginAttempts.delete(address)
+        const token = crypto.randomBytes(32).toString('base64url')
+        const key = crypto.createHash('sha256').update(token).digest('hex')
+        adminSessions.set(key, { createdAt: now, expiresAt: now + ADMIN_SESSION_TTL_MS })
+        response.setHeader('Set-Cookie', `${ADMIN_SESSION_COOKIE}=${token}; Path=/; Max-Age=${ADMIN_SESSION_TTL_MS / 1000}; Secure; HttpOnly; SameSite=Strict`)
+        return sendJson(response, 200, { authenticated: true })
+      }
+      if (request.method === 'POST' && url.pathname === '/api/admin/logout') {
+        const current = adminSessionFor(request)
+        if (current) adminSessions.delete(current.key)
+        response.setHeader('Set-Cookie', `${ADMIN_SESSION_COOKIE}=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Strict`)
+        return sendJson(response, 200, { authenticated: false })
+      }
+      if (url.pathname.startsWith('/api/admin/') && !adminSessionFor(request)) {
+        return sendJson(response, 401, { error: 'برای ادامه وارد پنل مدیریت شوید.' })
+      }
+      if (await google.handle(request, response, url)) return
+      if (url.pathname === '/api/admin/notes' && request.method === 'GET') return sendJson(response, 200, await adminNotes.get())
+      if (url.pathname === '/api/admin/notes' && request.method === 'PUT') {
+        try { return sendJson(response, 200, await adminNotes.save(await readJson(request, 8 * 1024 * 1024))) }
+        catch (error) { if (error.status) return sendJson(response, error.status, { error: error.message }); throw error }
+      }
+      if (url.pathname === '/api/admin/seo/workspace' && request.method === 'GET') {
+        return sendJson(response, 200, { workspace: await seoWorkspace.get(), history: await seoWorkspace.history() })
+      }
+      if (url.pathname === '/api/admin/seo/workspace' && request.method === 'PUT') {
+        try { return sendJson(response, 200, await seoWorkspace.save(await readJson(request, 2 * 1024 * 1024))) }
+        catch (error) {
+          if (error.status) return sendJson(response, error.status, { error: error.message })
+          throw error
+        }
+      }
+      if (request.method === 'GET' && url.pathname === '/api/admin/documents') return sendJson(response, 200, await readContentDocuments(projectRoot))
+      if (request.method === 'GET' && url.pathname === '/api/admin/seo/health') {
+        const output = path.resolve(process.env.SEO_OUTPUT_DIR || path.join(projectRoot, 'dist'))
+        return sendJson(response, 200, { publication: await publicationStatus(projectRoot), manifest: await readJsonFile(path.join(output, '.seo-manifest.json'), null) })
+      }
+      if (request.method === 'POST' && url.pathname === '/api/admin/seo/publish') return sendJson(response, 200, await regenerateSeoOutput(projectRoot))
       if (request.method === 'GET' && url.pathname === '/api/admin/status') {
         const mariaDbEnabled = await database.isConfigured()
         if (mariaDbEnabled) await database.ping()
         const hasBackup = mariaDbEnabled
           ? await database.hasDocumentBackup('admin-overrides')
           : await fs.promises.access(`${overridesFile}.bak`).then(() => true, () => false)
-        return sendJson(response, 200, { enabled: true, localOnly: true, hasBackup, storage: mariaDbEnabled ? 'mariadb' : 'json' })
+        const remoteAccess = process.env.ARCPOL_REMOTE_ADMIN === 'true'
+        return sendJson(response, 200, { enabled: true, localOnly: !remoteAccess, remoteAccess, hasBackup, storage: mariaDbEnabled ? 'mariadb' : 'json' })
       }
       if (request.method === 'GET' && url.pathname === '/api/site-content') {
         const mariaDbEnabled = await database.isConfigured()
@@ -402,14 +618,22 @@ export function localAdminApi(projectRoot) {
         if (publishesPrivateTelegramPhoto) {
           return sendJson(response, 400, { error: 'عکس‌های تلگرام هنوز خصوصی هستند. پیش از انتشار، آن‌ها را با عکس مجاز عمومی جایگزین کنید یا از پیش‌نویس بردارید.' })
         }
-        if (await database.isConfigured()) await database.putDocument('admin-overrides', value, { backup: true })
+        const mariaDbEnabled = await database.isConfigured()
+        const previous = mariaDbEnabled ? await database.getDocument('admin-overrides') : await readJsonFile(overridesFile, null)
+        sanitizeOverrideRichContent(value)
+        validateCustomPages(value, previous)
+        if (mariaDbEnabled) await database.putDocument('admin-overrides', value, { backup: true })
         else await writeJsonFile(overridesFile, value, true)
+        const publication = await regenerateSeoOutput(projectRoot)
+        response.setHeader('X-Publication-State', publication.state)
         return sendJson(response, 200, value)
       }
       if (request.method === 'POST' && url.pathname === '/api/admin/restore-last') {
         if (await database.isConfigured()) {
+          const current = await database.getDocument('admin-overrides')
           const previous = await database.restoreDocument('admin-overrides')
           if (!previous || !validOverrides(previous)) return sendJson(response, 404, { error: 'نسخهٔ قبلی برای بازگردانی وجود ندارد.' })
+          await regenerateSeoOutput(projectRoot)
           return sendJson(response, 200, previous)
         }
         const backupFile = `${overridesFile}.bak`
@@ -418,6 +642,7 @@ export function localAdminApi(projectRoot) {
         const current = await readJsonFile(overridesFile, null)
         await writeJsonFile(overridesFile, previous, false)
         await writeJsonFile(backupFile, current || emptyOverrides(), false)
+        await regenerateSeoOutput(projectRoot)
         return sendJson(response, 200, previous)
       }
       if (request.method === 'GET' && url.pathname === '/api/admin/media') {
@@ -523,7 +748,10 @@ export function localAdminApi(projectRoot) {
         if (!value || typeof value !== 'object' || !value.name || !value.subject || !value.details) {
           return sendJson(response, 400, { error: 'نام، موضوع و متن بازخورد لازم است.' })
         }
-        const record = { ...value, savedAt: value.savedAt || new Date().toISOString() }
+        if (value.termsAccepted !== true || value.termsVersion !== termsVersion) return sendJson(response, 400, { error: 'پذیرش نسخهٔ جاری شرایط استفاده لازم است.' })
+        const acceptedAt = new Date().toISOString()
+        const record = { name: plainText(value.name, 80), subject: plainText(value.subject, 200), details: plainText(value.details, 10000), rating: ['1', '2', '3', '4', '5'].includes(value.rating) ? value.rating : '', termsAccepted: true, termsVersion, termsAcceptedAt: acceptedAt, savedAt: acceptedAt }
+        if (!record.name || !record.subject || !record.details) return sendJson(response, 400, { error: 'نام، موضوع و متن بازخورد لازم است.' })
         if (await database.isConfigured()) await database.addFeedback(record)
         else {
           const feedback = await readJsonFile(feedbackFile, emptyFeedback)
@@ -544,8 +772,61 @@ export function localAdminApi(projectRoot) {
         else await writeJsonFile(contactRequestsFile, value, true)
         return sendJson(response, 200, value)
       }
-      if (request.method === 'POST' && url.pathname === '/api/contact-request') {
+      if (request.method === 'GET' && url.pathname === '/api/admin/sms/settings') {
+        return sendJson(response, 200, publicSmsSettings(await readJsonFile(smsSettingsFile, {})))
+      }
+      if (request.method === 'PUT' && url.pathname === '/api/admin/sms/settings') {
         const value = await readJson(request, 16 * 1024)
+        if (!value || typeof value !== 'object' || Array.isArray(value)) return sendJson(response, 400, { error: 'تنظیمات پیامک معتبر نیست.' })
+        const current = await readJsonFile(smsSettingsFile, {})
+        const submittedKey = value.apiKey === undefined ? '' : typeof value.apiKey === 'string' ? value.apiKey.trim() : null
+        if (submittedKey === null || (submittedKey && (submittedKey.length < 8 || submittedKey.length > 512 || /[\r\n\0]/.test(submittedKey)))) {
+          return sendJson(response, 400, { error: 'کلید API معتبر نیست.' })
+        }
+        const apiKey = value.removeApiKey === true ? '' : submittedKey || current.apiKey || ''
+        const lineNumber = String(value.lineNumber || '').replace(/[۰-۹]/g, (digit) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(digit))).replace(/[٠-٩]/g, (digit) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(digit))).trim()
+        if (lineNumber && (!/^\d{4,15}$/.test(lineNumber) || !Number.isSafeInteger(Number(lineNumber)))) return sendJson(response, 400, { error: 'شمارهٔ خط ارسال معتبر نیست.' })
+        const enabled = value.enabled === true
+        const autoNotify = value.autoNotify === true
+        const notificationPhone = normalizeSmsMobile(value.notificationPhone)
+        const notificationTemplate = typeof value.notificationTemplate === 'string' ? value.notificationTemplate.trim() : ''
+        if (notificationTemplate.length > 500) return sendJson(response, 400, { error: 'متن اعلان نباید بیشتر از ۵۰۰ نویسه باشد.' })
+        if (enabled && (!apiKey || !lineNumber)) return sendJson(response, 400, { error: 'برای فعال‌سازی، کلید API و خط ارسال را وارد کنید.' })
+        if (autoNotify && (!enabled || !notificationPhone || !notificationTemplate)) return sendJson(response, 400, { error: 'برای اعلان خودکار، پیامک، شمارهٔ موبایل مدیر و متن پیام را کامل کنید.' })
+        const next = { apiKey, enabled, lineNumber, autoNotify, notificationPhone, notificationTemplate }
+        await fs.promises.mkdir(path.dirname(smsSettingsFile), { recursive: true, mode: 0o700 })
+        await fs.promises.chmod(path.dirname(smsSettingsFile), 0o700)
+        const temporary = `${smsSettingsFile}.${crypto.randomUUID()}.tmp`
+        await fs.promises.writeFile(temporary, `${JSON.stringify(next, null, 2)}\n`, { flag: 'wx', mode: 0o600 })
+        await fs.promises.rename(temporary, smsSettingsFile)
+        await fs.promises.chmod(smsSettingsFile, 0o600)
+        return sendJson(response, 200, publicSmsSettings(next))
+      }
+      if (request.method === 'GET' && url.pathname === '/api/admin/sms/account') {
+        const settings = await readJsonFile(smsSettingsFile, {})
+        if (!settings.apiKey) return sendJson(response, 400, { error: 'ابتدا کلید API را ذخیره کنید.' })
+        const [credit, lines] = await Promise.all([
+          smsIrRequest(settings.apiKey, '/credit'),
+          smsIrRequest(settings.apiKey, '/line'),
+        ])
+        return sendJson(response, 200, { credit: credit.data, lines: Array.isArray(lines.data) ? lines.data.map(String) : [] })
+      }
+      if (request.method === 'POST' && url.pathname === '/api/admin/sms/test') {
+        const value = await readJson(request, 8 * 1024)
+        const mobile = normalizeSmsMobile(value?.mobile)
+        const messageText = typeof value?.messageText === 'string' ? value.messageText.trim() : ''
+        const settings = await readJsonFile(smsSettingsFile, {})
+        if (!settings.enabled) return sendJson(response, 400, { error: 'ارسال پیامک غیرفعال است؛ آن را در پنل فعال و ذخیره کنید.' })
+        if (!settings.apiKey || !settings.lineNumber) return sendJson(response, 400, { error: 'کلید API و خط ارسال را ابتدا ذخیره کنید.' })
+        if (!mobile) return sendJson(response, 400, { error: 'شماره باید یک موبایل معتبر ایران باشد؛ نمونه: 09123456789.' })
+        if (!messageText || messageText.length > 500) return sendJson(response, 400, { error: 'متن پیامک را وارد کنید (حداکثر ۵۰۰ نویسه).' })
+        const result = await sendSmsIr(settings.apiKey, settings.lineNumber, mobile, messageText)
+        return sendJson(response, 200, { sent: true, messageId: result.data?.messageId || null })
+      }
+      if (request.method === 'POST' && url.pathname === '/api/contact-request') {
+        if (contactRequestIsRateLimited(request)) return sendJson(response, 429, { error: 'درخواست‌های پی‌درپی ثبت نمی‌شوند؛ کمی بعد دوباره تلاش کنید.' })
+        const value = await readJson(request, 16 * 1024)
+        if (value?.termsAccepted !== true || value?.termsVersion !== termsVersion) return sendJson(response, 400, { error: 'پذیرش نسخهٔ جاری شرایط استفاده لازم است.' })
         const phone = normalizeContactPhone(value?.phone)
         if (!phone) return sendJson(response, 400, { error: 'شمارهٔ تماس معتبر نیست.' })
         const requests = await database.isConfigured() ? await database.listContactRequests() : await readJsonFile(contactRequestsFile, [])
@@ -556,11 +837,31 @@ export function localAdminApi(projectRoot) {
           phone,
           service: plainText(value.service, 100),
           details: plainText(value.details, 500),
+          message: plainText(value.message, 1200),
+          termsAccepted: true,
+          termsVersion,
+          termsAcceptedAt: new Date().toISOString(),
+          source: 'homepage-consultation',
           createdAt: new Date().toISOString(),
           status: 'new',
         }
         if (await database.isConfigured()) await database.addContactRequest(record)
         else await writeJsonFile(contactRequestsFile, [record, ...requests])
+        void (async () => {
+          try {
+            const settings = await readJsonFile(smsSettingsFile, {})
+            if (!settings.enabled || !settings.autoNotify || !settings.apiKey || !settings.lineNumber || !settings.notificationPhone || !settings.notificationTemplate) return
+            const messageText = settings.notificationTemplate
+              .replaceAll('{name}', record.name || 'نام وارد نشده')
+              .replaceAll('{phone}', record.phone)
+              .replaceAll('{service}', record.service || 'موضوع مشخص نشده')
+              .replaceAll('{details}', record.details || 'بدون توضیح')
+              .slice(0, 500)
+            await sendSmsIr(settings.apiKey, settings.lineNumber, settings.notificationPhone, messageText)
+          } catch (error) {
+            console.warn('ارسال اعلان پیامکی درخواست تازه انجام نشد:', error.message)
+          }
+        })()
         return sendJson(response, 201, { saved: true })
       }
       if (request.method === 'POST' && url.pathname === '/api/admin/upload') {
@@ -603,5 +904,29 @@ function emptyOverrides() {
     articles: { patches: {}, deleted: [], added: [] },
     articleDetails: { patches: {}, deleted: [], added: [] },
     siteContent: null,
+    seo: { pages: {} },
+  }
+}
+
+export function validateCustomPages(value, previous) {
+  const slugs = new Set(), ids = new Set()
+  for (const record of value.customPages || []) {
+    const bad = (message) => { throw Object.assign(new Error(message), { status: 400 }) }
+    if (!record || typeof record !== 'object' || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(record.slug || '') || record.slug.length > 100) bad('آدرس صفحه باید از حروف کوچک انگلیسی، عدد و خط تیره تشکیل شود.')
+    if (slugs.has(record.slug) || ids.has(record.id) || !/^[a-zA-Z0-9-]{1,100}$/.test(String(record.id || ''))) bad('شناسه و آدرس صفحه باید یکتا باشند.')
+    ids.add(record.id); slugs.add(record.slug)
+    if (typeof record.title !== 'string' || !record.title.trim() || record.title.length > 180 || !['draft', 'published'].includes(record.adminStatus)) bad('عنوان یا وضعیت صفحه معتبر نیست.')
+    if (typeof record.description !== 'string' || record.description.length > 1000 || !Array.isArray(record.paragraphs) || record.paragraphs.some((p) => typeof p !== 'string' || p.length > 20000)) bad('ساختار متن صفحه معتبر نیست.')
+    if (record.image && (!record.image.startsWith('/') || record.image.startsWith('//') || record.image.startsWith('/api/'))) bad('تصویر باید عمومی و متعلق به همین سایت باشد.')
+    const old = previous?.customPages?.find((p) => p.id === record.id)
+    if (old?.publishedAt && old.slug !== record.slug) bad('برای حفظ آدرس گوگل، آدرس صفحه پس از اولین انتشار ثابت است.')
+    if (old?.publishedAt) record.publishedAt = old.publishedAt
+    if (record.adminStatus === 'published' && !record.publishedAt) record.publishedAt = new Date().toISOString()
+    if (record.en && (typeof record.en.title !== 'string' || typeof record.en.description !== 'string' || !Array.isArray(record.en.paragraphs) || record.en.paragraphs.some((p) => typeof p !== 'string' || p.length > 20000))) bad('ساختار ترجمهٔ انگلیسی صفحه معتبر نیست.')
+    if (record.en?.published && (!record.en.title.trim() || !record.en.description.trim() || !record.en.paragraphs.length)) bad('پیش از انتشار انگلیسی، عنوان، توضیح و متن ترجمه را کامل کنید.')
+  }
+  for (const [route, content] of Object.entries(value.translations?.en || {})) {
+    if (!route.startsWith('/') || route.startsWith('//') || route.includes('?') || route.includes('#') || !content || typeof content !== 'object' || Array.isArray(content)) throw Object.assign(new Error('مسیر یا ترجمهٔ صفحه معتبر نیست.'), { status: 400 })
+    if (['title', 'description'].some((k) => content[k] !== undefined && (typeof content[k] !== 'string' || content[k].length > 1000)) || (content.paragraphs && (!Array.isArray(content.paragraphs) || content.paragraphs.some((p) => typeof p !== 'string' || p.length > 20000)))) throw Object.assign(new Error('متن ترجمهٔ صفحه معتبر نیست.'), { status: 400 })
   }
 }

@@ -1,3 +1,4 @@
+import { regenerateSeoOutput } from './seo-publication.mjs'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -170,4 +171,5 @@ if (changed || journalChanged) {
   await syncDocumentsToMariaDb(root, documents, { backupKeys: changed ? ['admin-overrides'] : [], mediaAssets: publishedMediaAssets })
 }
 await database.close()
+if (changed) await regenerateSeoOutput(root)
 console.log(`Published ${changed} reviewed reports. Inbox: ${inbox.length}.`)

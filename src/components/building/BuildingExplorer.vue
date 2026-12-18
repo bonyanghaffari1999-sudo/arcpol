@@ -133,11 +133,11 @@ onUnmounted(() => {
   <div class="building-explorer-page" :lang="isEnglish ? 'en' : 'fa'" :dir="isEnglish ? 'ltr' : 'rtl'" :style="{ '--building-sticky-top': `${stickyTop}px` }">
     <header class="building-intro page-container">
       <div><span class="building-eyebrow">{{ isEnglish ? buildingUiEn.eyebrow : 'ساختمان تعاملی' }}</span><h1>{{ isEnglish ? buildingUiEn.title : 'از زمین، تا یک ساختمان کامل.' }}</h1></div>
-      <div class="building-intro-description"><p>{{ isEnglish ? buildingUiEn.intro.replace('{count}', formatNumber(serviceCount, locale)) : `پایین بروید تا ساختمان ساخته شود، یا از میان ${formatNumber(serviceCount, locale)} خدمت انتخاب کنید و جای آن را روی ساختمان ببینید.` }}</p><button type="button" class="building-text-button" @click="goToStage(8)">{{ isEnglish ? buildingUiEn.complete : 'دیدن ساختمان کامل' }} <span aria-hidden="true">↙</span></button></div>
+      <div class="building-intro-description"><p>{{ isEnglish ? buildingUiEn.intro.replace('{count}', formatNumber(serviceCount, locale)) : `پایین بروید تا ساختمان ساخته شود، یا از میان ${formatNumber(serviceCount, locale)} خدمت انتخاب کنید و جای آن را روی ساختمان ببینید.` }}</p><button type="button" class="building-text-button" @click="goToStage(8)">{{ isEnglish ? buildingUiEn.complete : 'دیدن ساختمان کامل' }} <span aria-hidden="true"><SiteIcon name="arrow-down-left" /></span></button></div>
     </header>
     <section ref="storyElement" class="building-story page-container" :aria-label="isEnglish ? 'Construction stages shown as you scroll' : 'ساخت مرحله‌به‌مرحلهٔ ساختمان با اسکرول'">
       <aside ref="visualElement" class="building-visual-column" :aria-label="isEnglish ? '3D building model and construction stages' : 'نمای سه‌بعدی و مراحل ساخت'">
-        <button type="button" class="building-service-launcher" aria-haspopup="dialog" @click="serviceFinder.open()"><span>{{ isEnglish ? buildingUiEn.serviceLauncher : 'خدمات روی ساختمان' }}</span><span>{{ formatNumber(serviceCount, locale) }} {{ isEnglish ? 'services' : 'خدمت' }} <span aria-hidden="true">⌕</span></span></button>
+        <button type="button" class="building-service-launcher" aria-haspopup="dialog" @click="serviceFinder.open()"><span>{{ isEnglish ? buildingUiEn.serviceLauncher : 'خدمات روی ساختمان' }}</span><span>{{ formatNumber(serviceCount, locale) }} {{ isEnglish ? 'services' : 'خدمت' }} <span aria-hidden="true"><SiteIcon name="search" /></span></span></button>
         <BuildingScene :progress="progress" :reduced-motion="reducedMotion" :locale="locale" :label="currentChapter?.label || (isEnglish ? 'Starting site' : 'زمین؛ نقطهٔ شروع')" :highlighted-stages="highlightedStages" @select-stage="showStageServices" />
         <div class="building-timeline">
           <div class="building-progress-copy"><span>{{ percentage === 100 ? (isEnglish ? buildingUiEn.modelComplete : 'ساختمان کامل شد') : (isEnglish ? buildingUiEn.modelProgress : 'پیشرفت ساخت مدل') }}</span><strong>{{ formatNumber(percentage, locale) }}<span>{{ isEnglish ? '%' : '٪' }}</span></strong></div>
@@ -152,38 +152,38 @@ onUnmounted(() => {
           <span class="building-chapter-number" aria-hidden="true">{{ localize('00') }}</span><h2 id="building-start-title" style="white-space: pre-line">{{ localize(isEnglish ? buildingUiEn.startTitle : 'همه‌چیز از زمین\nشروع می‌شود.') }}</h2>
           <p>{{ localize(isEnglish ? buildingUiEn.startDescription : 'فعلاً فقط زمین را می‌بینید. کمی پایین‌تر بروید؛ پی در جای خود شکل می‌گیرد و ساختمان، مرحله‌به‌مرحله قد می‌کشد.') }}</p>
           <div class="building-start-facts"><span v-for="fact in (isEnglish ? buildingUiEn.facts : ['۵ طبقه', '۸ مرحله', 'دید ۳۶۰ درجه'])" :key="fact">{{ localize(fact) }}</span></div>
-          <button type="button" class="building-start-action" @click="goToStage(1)"><span>{{ isEnglish ? buildingUiEn.start : 'شروع ساخت' }}</span><span aria-hidden="true">↓</span></button>
+          <button type="button" class="building-start-action" @click="goToStage(1)"><span>{{ isEnglish ? buildingUiEn.start : 'شروع ساخت' }}</span><span aria-hidden="true"><SiteIcon name="arrow-down" /></span></button>
           <p class="building-order-note">{{ isEnglish ? buildingUiEn.simplified : 'روایت ساده‌شدهٔ ساخت برای آشنایی با اجزای ساختمان' }}</p>
         </section>
         <article v-for="(chapter, index) in chapters" :key="chapter.id" :ref="(el) => chapterElements[index + 1] = el" class="building-chapter" :class="{ 'is-current': activeStep === index + 1, 'building-chapter--delivery': chapter.id === 'delivery' }" :aria-labelledby="`building-chapter-title-${chapter.id}`" :data-stage="index + 1">
           <div class="building-chapter-topline"><span class="building-chapter-number">{{ localize(String(index + 1).padStart(2, '0')) }}</span><span>{{ chapter.label }}</span></div>
           <h2 :id="`building-chapter-title-${chapter.id}`" tabindex="-1">{{ chapter.title }}</h2><p>{{ chapter.description }}</p>
           <section v-if="selectedService && selectedChapterId === chapter.id" class="building-selected-service" :aria-label="isEnglish ? buildingUiEn.selectedRelation : 'ارتباط خدمت انتخاب‌شده با ساختمان'">
-            <div class="building-selected-heading"><span>{{ serviceCategoryLabel(selectedService) }}</span><button type="button" :aria-label="isEnglish ? buildingUiEn.clearSelection : 'پاک‌کردن خدمت انتخاب‌شده'" @click="selectedServiceName = ''; selectedChapterId = ''">×</button></div>
+            <div class="building-selected-heading"><span>{{ serviceCategoryLabel(selectedService) }}</span><button type="button" :aria-label="isEnglish ? buildingUiEn.clearSelection : 'پاک‌کردن خدمت انتخاب‌شده'" @click="selectedServiceName = ''; selectedChapterId = ''"><SiteIcon name="close" /></button></div>
             <h3 :lang="serviceLanguage(selectedService)" dir="auto">{{ serviceLabel(selectedService) }}</h3><p>{{ serviceDescription(selectedService) }}</p>
             <p v-if="selectedService.projectWide" class="building-service-scope">{{ isEnglish ? buildingUiEn.projectWide : 'این خدمت به کل پروژه مربوط است و می‌تواند در چند مرحله همراه پروژه باشد؛ به محوطه یا پایان ساخت محدود نیست.' }}</p>
             <p v-else class="building-service-scope">{{ isEnglish ? buildingUiEn.selectedPart : 'بخش‌های مرتبط در مدل مشخص شده‌اند. برای دیدن هر بخش، آن را انتخاب کنید.' }}</p>
             <div v-if="!selectedService.projectWide" class="building-related-stages"><button v-for="related in selectedChapters" :key="related.id" type="button" :aria-pressed="selectedChapterId === related.id" @click="selectService(selectedService, related.id)">{{ localize(related.id === 'delivery' ? (isEnglish ? buildingUiEn.wholeProjectDocs : 'کل پروژه و مدارک') : related.label) }}</button></div>
-            <a :href="serviceHref(selectedService)">{{ isEnglish ? buildingUiEn.details : 'جزئیات' }} {{ serviceLabel(selectedService) }} <span aria-hidden="true">↗</span></a>
+            <a :href="serviceHref(selectedService)">{{ isEnglish ? buildingUiEn.details : 'جزئیات' }} {{ serviceLabel(selectedService) }} <span aria-hidden="true"><SiteIcon name="arrow-up-right" /></span></a>
           </section>
           <ul class="building-assembly-list" :aria-label="isEnglish ? buildingUiEn.components : 'اجزایی که در این مرحله ساخته می‌شوند'"><li v-for="item in chapter.elements" :key="item"><span aria-hidden="true"></span>{{ item }}</li></ul>
           <details v-if="branchesByChapter[chapter.id]?.length" class="building-services" open @toggle="updateScroll">
-            <summary><span>{{ localize(chapter.id === 'delivery' ? (isEnglish ? buildingUiEn.wholeProjectDocs : 'خدمات کل پروژه و همراهی کارفرما') : (isEnglish ? buildingUiEn.serviceSection : 'خدمات این بخش ساختمان')) }}</span><span>{{ formatNumber((serviceEntriesByChapter[chapter.id] || []).length, locale) }} <span aria-hidden="true">＋</span></span></summary>
+            <summary><span>{{ localize(chapter.id === 'delivery' ? (isEnglish ? buildingUiEn.wholeProjectDocs : 'خدمات کل پروژه و همراهی کارفرما') : (isEnglish ? buildingUiEn.serviceSection : 'خدمات این بخش ساختمان')) }}</span><span>{{ formatNumber((serviceEntriesByChapter[chapter.id] || []).length, locale) }} <span aria-hidden="true"><SiteIcon name="plus" /></span></span></summary>
             <p v-if="chapter.id === 'delivery'" class="building-project-services-note">{{ isEnglish ? buildingUiEn.projectNote : 'نظارت، مدیریت، مشاوره و همکاری کلان می‌توانند در سراسر مسیر پروژه جریان داشته باشند.' }}</p>
-            <div class="building-service-tree"><div v-for="branch in branchesByChapter[chapter.id]" :key="branch.id" class="building-service-branch"><h3>{{ localize(isEnglish ? serviceGroupsEn[branch.id]?.title || branch.title : branch.title) }}</h3><ul><li v-for="service in branch.items" :key="service.name" :class="{ 'is-selected-service': selectedService?.name === service.name }"><button type="button" class="building-service-select" :aria-label="isEnglish ? `Show ${serviceLabel(service)} on the building` : `نمایش ${serviceLabel(service)} روی ساختمان`" :aria-pressed="selectedService?.name === service.name" @click="selectService(service, chapter.id)" :lang="serviceLanguage(service)" dir="auto">{{ serviceLabel(service) }}</button><a :href="serviceHref(service)" :aria-label="isEnglish ? `${buildingUiEn.details}: ${serviceLabel(service)}` : `جزئیات ${serviceLabel(service)}`" :title="isEnglish ? buildingUiEn.details : 'جزئیات خدمت'"><span aria-hidden="true">↗</span></a></li></ul></div></div>
+            <div class="building-service-tree"><div v-for="branch in branchesByChapter[chapter.id]" :key="branch.id" class="building-service-branch"><h3>{{ localize(isEnglish ? serviceGroupsEn[branch.id]?.title || branch.title : branch.title) }}</h3><ul><li v-for="service in branch.items" :key="service.name" :class="{ 'is-selected-service': selectedService?.name === service.name }"><button type="button" class="building-service-select" :aria-label="isEnglish ? `Show ${serviceLabel(service)} on the building` : `نمایش ${serviceLabel(service)} روی ساختمان`" :aria-pressed="selectedService?.name === service.name" @click="selectService(service, chapter.id)" :lang="serviceLanguage(service)" dir="auto">{{ serviceLabel(service) }}</button><a :href="serviceHref(service)" :aria-label="isEnglish ? `${buildingUiEn.details}: ${serviceLabel(service)}` : `جزئیات ${serviceLabel(service)}`" :title="isEnglish ? buildingUiEn.details : 'جزئیات خدمت'"><span aria-hidden="true"><SiteIcon name="arrow-up-right" /></span></a></li></ul></div></div>
           </details>
           <div v-if="samplesByChapter[chapter.id]?.length" class="building-chapter-samples" :aria-label="isEnglish ? buildingUiEn.fieldEvidence : 'شاهد تصویری مرتبط از گزارش‌های کارگاهی'">
             <figure v-for="sample in samplesByChapter[chapter.id].slice(0, 1)" :key="sample.image"><img :src="sample.image" :alt="isEnglish ? `Verified field-report photo related to ${serviceLabel({ name: sample.service })}` : `نمونهٔ واقعی مرتبط با ${sample.service}`" loading="lazy" decoding="async" width="104" height="80"><figcaption><span>{{ isEnglish ? buildingUiEn.fromReports : 'از گزارش‌های کارگاهی' }}</span><span :lang="serviceNamesEn[sample.service] && isEnglish ? 'en' : 'fa'" dir="auto">{{ serviceLabel({ name: sample.service }) }}</span><time v-if="formatDate(sample.date)" :datetime="sample.date">{{ formatDate(sample.date) }}</time></figcaption></figure>
           </div>
           <p class="building-chapter-note">{{ chapter.note }}</p>
-          <button v-if="index < chapters.length - 1" type="button" class="building-text-button building-next-stage" @click="goToStage(index + 2)">{{ isEnglish ? buildingUiEn.next : 'مرحلهٔ بعد: ' }}{{ chapters[index + 1].label }} <span aria-hidden="true">↓</span></button>
-          <div v-else class="building-complete-actions"><a :href="isEnglish ? '/contact?lang=en' : '/contact'" class="button button-dark">{{ isEnglish ? buildingUiEn.contact : 'دربارهٔ پروژهٔ شما صحبت کنیم' }}</a><button type="button" class="building-text-button" @click="goToStage(0)">{{ isEnglish ? buildingUiEn.restart : 'ساختن از ابتدا' }} <span aria-hidden="true">↻</span></button></div>
+          <button v-if="index < chapters.length - 1" type="button" class="building-text-button building-next-stage" @click="goToStage(index + 2)">{{ isEnglish ? buildingUiEn.next : 'مرحلهٔ بعد: ' }}{{ chapters[index + 1].label }} <span aria-hidden="true"><SiteIcon name="arrow-down" /></span></button>
+          <div v-else class="building-complete-actions"><a :href="isEnglish ? '/contact?lang=en' : '/contact'" class="button button-dark">{{ isEnglish ? buildingUiEn.contact : 'دربارهٔ پروژهٔ شما صحبت کنیم' }}</a><button type="button" class="building-text-button" @click="goToStage(0)">{{ isEnglish ? buildingUiEn.restart : 'ساختن از ابتدا' }} <span aria-hidden="true"><SiteIcon name="rotate-left" /></span></button></div>
         </article>
       </div>
     </section>
     <p class="sr-only" :lang="isEnglish ? 'en' : 'fa'" role="status" aria-live="polite" aria-atomic="true">{{ currentChapter ? (isEnglish ? buildingUiEn.liveStatus.replace('{number}', formatNumber(activeStep, locale)).replace('{label}', currentChapter.label) : `مرحلهٔ ${formatNumber(activeStep, locale)}: ${currentChapter.label}`) : (isEnglish ? buildingUiEn.startStatus : 'ابتدای مسیر؛ زمین آمادهٔ ساخت') }}</p>
     <BuildingServiceFinder ref="serviceFinder" :services="serviceCatalog" :chapters="chapters" :locale="locale" @select="selectService" />
-    <footer class="building-outro page-container"><p>{{ isEnglish ? buildingUiEn.outro : 'یک ساختمان؛ حاصل هماهنگی همهٔ رشته‌ها.' }}</p><a :href="isEnglish ? '/services?lang=en' : '/services'">{{ isEnglish ? buildingUiEn.allServices : 'مرور تمام خدمات ارک پل' }} <span aria-hidden="true">↗</span></a></footer>
+    <footer class="building-outro page-container"><p>{{ isEnglish ? buildingUiEn.outro : 'یک ساختمان؛ حاصل هماهنگی همهٔ رشته‌ها.' }}</p><a :href="isEnglish ? '/services?lang=en' : '/services'">{{ isEnglish ? buildingUiEn.allServices : 'مرور تمام خدمات ارک پل' }} <span aria-hidden="true"><SiteIcon name="arrow-up-right" /></span></a></footer>
   </div>
 </template>
 
@@ -191,7 +191,7 @@ onUnmounted(() => {
 .building-explorer-page { padding-bottom: var(--space-12); }
 .building-intro { display: flex; align-items: end; justify-content: space-between; gap: var(--space-12); padding-block: var(--space-8); }
 .building-eyebrow { color: var(--brand-green); font-size: var(--text-small); }
-.building-intro h1 { margin: var(--space-2) 0 0; color: var(--brand-forest); font-size: var(--building-title-size); font-weight: 500; line-height: 1.5; letter-spacing: -.045em; }
+.building-intro h1 { margin: var(--space-2) 0 0; color: var(--brand-forest); font-size: var(--building-title-size); font-weight: var(--weight-bold); line-height: 1.5; letter-spacing: -.045em; }
 .building-intro-description { max-width: 24rem; }
 .building-intro-description p { margin: 0; color: var(--text-secondary); font-size: var(--text-small); line-height: var(--line-reading); }
 .building-text-button { display: inline-flex; align-items: center; gap: var(--space-3); min-height: 44px; padding: var(--space-2) 0; border: 0; background: transparent; color: var(--brand-forest); font: inherit; font-size: var(--text-small); cursor: pointer; }
@@ -206,7 +206,7 @@ onUnmounted(() => {
 .building-selected-service { margin-block: var(--space-6); padding: var(--space-4); border: 1px solid var(--border-strong); background: var(--surface-mint); }
 .building-selected-heading { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); color: var(--brand-green); font-size: var(--text-small); }
 .building-selected-heading button { flex: 0 0 44px; width: 44px; min-height: 44px; border: 0; background: transparent; color: var(--brand-forest); font: inherit; font-size: var(--text-record-title); cursor: pointer; }
-.building-selected-service h3 { margin: var(--space-2) 0; font-size: var(--text-card-title); font-weight: 500; color: var(--brand-forest); }
+.building-selected-service h3 { margin: var(--space-2) 0; font-size: var(--text-card-title); font-weight: var(--weight-semibold); color: var(--brand-forest); }
 .building-chapter .building-selected-service p { font-size: var(--text-small); }
 .building-chapter .building-selected-service .building-service-scope { margin-top: var(--space-3); }
 .building-related-stages { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-3); }
@@ -216,7 +216,7 @@ onUnmounted(() => {
 .building-chapter .building-project-services-note { margin-bottom: var(--space-3); font-size: var(--text-small); }
 .building-timeline { padding: var(--space-3) var(--space-4) 0; background: var(--surface-ivory); }
 .building-progress-copy { display: flex; align-items: baseline; justify-content: space-between; color: var(--text-secondary); font-size: var(--text-small); }
-.building-progress-copy strong { color: var(--brand-forest); font-size: var(--text-card-title); font-weight: 500; }
+.building-progress-copy strong { color: var(--brand-forest); font-size: var(--text-card-title); font-weight: var(--weight-semibold); }
 .building-progress-copy strong span { font-size: var(--text-small); margin-inline-start: var(--space-1); }
 .building-progress-track { height: 2px; margin-top: var(--space-2); background: var(--border-subtle); overflow: hidden; }
 .building-progress-track > span { display: block; height: 100%; background: var(--brand-green); transform-origin: right; }
@@ -233,7 +233,7 @@ onUnmounted(() => {
 .building-chapter--start { display: flex; flex-direction: column; justify-content: center; min-height: 75svh; padding-top: var(--space-6); border-top: 0; }
 .building-chapter-number { color: var(--brand-sage); font-size: var(--building-step-size); font-weight: 400; line-height: 1.2; }
 .building-chapter-topline { display: flex; align-items: center; gap: var(--space-4); margin-bottom: var(--space-6); color: var(--text-secondary); font-size: var(--text-small); }
-.building-chapter h2 { margin: var(--space-4) 0; color: var(--brand-forest); font-size: var(--building-chapter-title); font-weight: 500; line-height: 1.6; letter-spacing: -.03em; }
+.building-chapter h2 { margin: var(--space-4) 0; color: var(--brand-forest); font-size: var(--building-chapter-title); font-weight: var(--weight-semibold); line-height: 1.6; letter-spacing: -.03em; }
 .building-chapter p { margin: 0; color: var(--text-secondary); font-size: var(--text-body); line-height: var(--line-reading); }
 .building-chapter--start h2 { margin-top: var(--space-6); }
 .building-start-facts { display: flex; flex-wrap: wrap; gap: var(--space-4); margin-block: var(--space-6); color: var(--brand-green); font-size: var(--text-small); }
@@ -250,7 +250,7 @@ onUnmounted(() => {
 .building-services summary > span:last-child { display: flex; gap: var(--space-4); color: var(--text-secondary); }
 .building-services[open] summary > span:last-child > span { transform: rotate(45deg); }
 .building-service-tree { padding-bottom: var(--space-4); }
-.building-service-branch h3 { margin: var(--space-4) 0 var(--space-2); color: var(--brand-green); font-size: var(--text-small); font-weight: 500; }
+.building-service-branch h3 { margin: var(--space-4) 0 var(--space-2); color: var(--brand-green); font-size: var(--text-small); font-weight: var(--weight-semibold); }
 .building-service-branch ul { list-style: none; margin: 0; padding: 0 var(--space-3) 0 0; border-inline-start: 1px solid var(--border-strong); }
 .building-service-branch a { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); min-height: 44px; padding: var(--space-2) 0; color: var(--text-primary); font-size: var(--text-small); line-height: var(--line-body); }
 .building-service-branch a:hover { color: var(--brand-green); text-decoration: underline; }

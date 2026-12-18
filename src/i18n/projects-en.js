@@ -1,5 +1,7 @@
 // Translate only exact, verified labels. Unmatched user-entered data remains Persian.
 import { formatNumber, localizeDigits, numberLocale, toLatinDigits } from './numbers.js'
+let archiveTranslations = {}
+export function setProjectTranslations(value) { archiveTranslations = value || {} }
 const terms = {
   'مسکونی': 'Residential', 'تجاری': 'Commercial',
   'نظارت': 'Supervision', 'اجرا': 'Construction', 'نظارت و اجرا': 'Supervision and construction', 'طراحی': 'Design',
@@ -33,6 +35,7 @@ const terms = {
 export function projectTerm(value, locale) {
   const text = String(value ?? '')
   if (locale !== 'en') return localizeDigits(text, locale)
+  if (archiveTranslations[text]) return localizeDigits(archiveTranslations[text], locale)
   const visitDate = text.match(/^تاریخ بازدید\s*:\s*([۰-۹٠-٩0-9]{4}\/[۰-۹٠-٩0-9]{2}\/[۰-۹٠-٩0-9]{2})\s*$/u)
   if (visitDate) return `Visit date (Solar Hijri): ${toLatinDigits(visitDate[1])}`
   if (terms[text]) return localizeDigits(terms[text], locale)
@@ -58,8 +61,8 @@ export function projectDateLabel(value, locale) {
 }
 export function projectTitleLabel(project, locale, fallback) {
   if (locale !== 'en') return localizeDigits(fallback(project), locale)
-  if (project.source === 'telegram-report') return project.code ? `Independent report ${localizeDigits(project.code, locale)}` : 'Independent site report'
-  if (project.source === 'field-reports' && !/^G-\d+$/iu.test(project.code || '')) return 'Standalone photo report without a project code'
+  if (project.source === 'telegram-report') return `Independent report ${localizeDigits(project.code || project.id, locale)}`
+  if (project.source === 'field-reports' && !/^G-\d+$/iu.test(project.code || '')) return `Standalone photo report without a project code — record ${localizeDigits(project.id, locale)}`
   if (project.source === 'field-reports' && project.code) return `Project ${localizeDigits(project.code, locale)}`
   if (project.code) return `Project ${localizeDigits(project.code, locale)}`
   const use = project.usage ? projectTerm(project.usage, 'en') : ''

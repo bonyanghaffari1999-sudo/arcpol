@@ -40,7 +40,7 @@ function imageFailed(event) {
   <div class="articles-page">
     <template v-if="selectedArticle">
       <section class="page-intro page-container article-detail-intro" aria-labelledby="article-detail-title">
-        <a :href="locale === 'en' ? '/articles?lang=en' : '/articles'" class="back-link">{{ isEnglish() ? '← Back to articles' : '← بازگشت به مقالات' }}</a>
+        <a :href="locale === 'en' ? '/articles?lang=en' : '/articles'" class="back-link"><SiteIcon name="arrow-left" /> {{ isEnglish() ? 'Back to articles' : 'بازگشت به مقالات' }}</a>
         <div class="eyebrow">{{ isEnglish() ? articleUiEn.detailEyebrow : 'دانش فنی' }} <span class="en-label" dir="ltr">/ INSIGHTS</span></div>
         <h1 id="article-detail-title" :lang="titleLanguage(selectedArticle)" dir="auto">{{ title(selectedArticle) }}</h1>
                 <div class="article-meta"><span :lang="typeLanguage(selectedArticle.type)" dir="auto">{{ typeLabel(selectedArticle.type) }}</span><i aria-hidden="true"></i><span dir="ltr">{{ isEnglish() ? englishDate(selectedArticle.date) : localizeDigits(selectedArticle.date, locale) }}{{ isEnglish() ? ' · Solar Hijri' : '' }}</span></div>
@@ -70,10 +70,10 @@ function imageFailed(event) {
             </span>
             <span class="article-card-meta"><span :lang="typeLanguage(article.type)" dir="auto">{{ typeLabel(article.type) }}</span> <i aria-hidden="true"></i> <span dir="ltr">{{ isEnglish() ? englishDate(article.date) : localizeDigits(article.date, locale) }}{{ isEnglish() ? ' · Solar Hijri' : '' }}</span></span>
             <strong :lang="titleLanguage(article)" dir="auto">{{ title(article) }}</strong>
-            <span class="article-read">{{ isEnglish() ? articleUiEn.read : 'خواندن مقاله' }} <b aria-hidden="true">←</b></span>
+            <span class="article-read">{{ isEnglish() ? articleUiEn.read : 'خواندن مقاله' }} <b aria-hidden="true"><SiteIcon name="arrow-left" /></b></span>
           </button>
         </div>
-        <div v-else class="empty-state"><span aria-hidden="true">⌕</span><h2>{{ isEnglish() ? articleUiEn.noResults : 'مقاله‌ای پیدا نشد' }}</h2><p>{{ isEnglish() ? articleUiEn.changeSearch : 'عبارت جست‌وجو را تغییر دهید.' }}</p></div>
+        <div v-else class="empty-state"><span aria-hidden="true"><SiteIcon name="search" /></span><h2>{{ isEnglish() ? articleUiEn.noResults : 'مقاله‌ای پیدا نشد' }}</h2><p>{{ isEnglish() ? articleUiEn.changeSearch : 'عبارت جست‌وجو را تغییر دهید.' }}</p></div>
         <div v-if="visibleArticleCount < filteredArticleCount" class="load-more-wrap">
           <button class="button button-outline" type="button" @click="emit('load-more')">{{ isEnglish() ? articleUiEn.more : 'نمایش مقاله‌های بیشتر' }}</button>
         </div>

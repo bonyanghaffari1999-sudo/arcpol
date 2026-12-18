@@ -4,6 +4,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { applyAdminPatch, idAdminKey, mergeAdminCollection, normalizeAdminOverrides, projectAdminKey } from '../src/admin-data.js'
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const publicRoot = path.resolve(process.env.ARCPOL_PUBLIC_ROOT || path.join(projectRoot, 'public'))
 const siteData = JSON.parse(fs.readFileSync(path.join(projectRoot, 'src/site-data.json'), 'utf8'))
 const siteRecords = siteData.projects
 const linkedRecords = JSON.parse(fs.readFileSync(path.join(projectRoot, 'src/telegram-projects.json'), 'utf8'))
@@ -110,7 +111,7 @@ for (const service of Object.keys(serviceDetails.serviceEvidenceKeywords)) {
   }
 }
 
-const missingAssets = [...imagePaths].filter((image) => !fs.existsSync(path.join(projectRoot, 'public', image.replace(/^\//, ''))))
+const missingAssets = [...imagePaths].filter((image) => !fs.existsSync(path.join(publicRoot, image.replace(/^\//, ''))))
 for (const image of missingAssets) issues.push({ code: image, issue: 'missing-image-file' })
 
 function collectStrings(value) {
@@ -134,7 +135,7 @@ if (personalName.test(siteCopy)) issues.push({ code: 'site-content', issue: 'per
 for (const article of articles) {
   const articleText = [article.title, article.type, article.date, article.excerpt].filter(Boolean).join('\n')
   if (exposedContact.test(articleText) || explicitPersonalName.test(articleText)) issues.push({ code: `ARTICLE-${article.id}`, issue: 'private-article-copy' })
-  if (article.image && !fs.existsSync(path.join(projectRoot, 'public', article.image.replace(/^\//, '')))) {
+  if (article.image && !fs.existsSync(path.join(publicRoot, article.image.replace(/^\//, '')))) {
     issues.push({ code: `ARTICLE-${article.id}`, issue: 'missing-image-file' })
   }
 }
@@ -151,8 +152,7 @@ for (const key of ['logoImage', 'heroImage', 'aboutImage', 'defaultArticleImage'
   const image = siteMedia[key]
   if (!image) continue
   const relative = typeof image === 'string' ? image.replace(/^\//, '') : ''
-  const absolute = path.resolve(projectRoot, 'public', relative)
-  const publicRoot = path.resolve(projectRoot, 'public')
+  const absolute = path.resolve(publicRoot, relative)
   const insidePublic = absolute.startsWith(`${publicRoot}${path.sep}`) || absolute === publicRoot
   if (typeof image !== 'string' || !image.startsWith('/') || !insidePublic || !fs.existsSync(absolute)) {
     issues.push({ code: 'site-media', issue: `invalid-or-missing-${key}` })

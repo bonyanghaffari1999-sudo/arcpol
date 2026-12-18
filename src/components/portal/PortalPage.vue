@@ -30,7 +30,7 @@ const isEnglish = () => props.locale === 'en'
           <h2 id="portal-sample-title">{{ isEnglish() ? portalTextEn.projectTitle : 'پروژهٔ نمونهٔ ساختمانی' }}</h2>
           <p>{{ isEnglish() ? portalTextEn.projectDescription : 'نمایی آزمایشی از مسیر همکاری و دسترسی به اطلاعات پروژه.' }}</p>
           <div class="portal-sample-tags"><span>{{ isEnglish() ? portalTextEn.residential : 'مسکونی' }}</span><span>{{ isEnglish() ? portalTextEn.disciplines : 'معماری · سازه · مکانیک · برق' }}</span><span>{{ isEnglish() ? portalTextEn.photoReports : 'گزارش تصویری' }}</span></div>
-          <a class="button button-outline" :href="isEnglish() ? '/services?lang=en' : '/services'">{{ isEnglish() ? portalTextEn.services : 'مرور خدمات' }} <span aria-hidden="true">↗</span></a>
+          <a class="button button-outline" :href="isEnglish() ? '/services?lang=en' : '/services'">{{ isEnglish() ? portalTextEn.services : 'مرور خدمات' }} <span aria-hidden="true"><SiteIcon name="arrow-up-right" /></span></a>
         </div>
         <div class="portal-journey" :aria-label="isEnglish() ? portalTextEn.journey : 'مراحل نمونهٔ پروژه'">
           <div v-for="stage in stages" :key="stage.number" class="portal-stage" :class="`portal-stage-${stage.state}`">
@@ -40,7 +40,7 @@ const isEnglish = () => props.locale === 'en'
           </div>
         </div>
       </div>
-      <div class="portal-demo-foot"><span>{{ isEnglish() ? portalTextEn.noRealData : 'این نمونه به هیچ پروژه یا مشتری واقعی متصل نیست.' }}</span><a :href="isEnglish() ? '/contact?lang=en' : '/contact'">{{ isEnglish() ? portalTextEn.contact : 'گفت‌وگو دربارهٔ همکاری' }} <span aria-hidden="true">←</span></a></div>
+      <div class="portal-demo-foot"><span>{{ isEnglish() ? portalTextEn.noRealData : 'این نمونه به هیچ پروژه یا مشتری واقعی متصل نیست.' }}</span><a :href="isEnglish() ? '/contact?lang=en' : '/contact'">{{ isEnglish() ? portalTextEn.contact : 'گفت‌وگو دربارهٔ همکاری' }} <span aria-hidden="true"><SiteIcon name="arrow-left" /></span></a></div>
     </section>
   </div>
 </template>
@@ -55,7 +55,7 @@ const isEnglish = () => props.locale === 'en'
 .portal-sample-overview { padding: clamp(var(--space-4), 4vw, var(--space-8)); background: var(--brand-forest); color: var(--text-inverse); }
 .portal-card-kicker { display: flex; justify-content: space-between; gap: var(--space-3); color: #b7cbbc; font-size: var(--text-caption); }
 .portal-card-kicker small { font-family: var(--font-mono); letter-spacing: .08em; }
-.portal-sample-overview h2 { margin: var(--space-8) 0 var(--space-2); font-size: var(--text-record-title); font-weight: 500; }
+.portal-sample-overview h2 { margin: var(--space-8) 0 var(--space-2); font-size: var(--text-record-title); font-weight: var(--weight-semibold); }
 .portal-sample-overview p { max-width: 330px; margin: 0; color: #cfdbd1; font-size: var(--text-small); }
 .portal-sample-tags { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-block: var(--space-6); }
 .portal-sample-tags span { padding: 5px 8px; border: 1px solid rgba(227,238,229,.3); color: #d6e1d8; font-size: var(--text-caption); }

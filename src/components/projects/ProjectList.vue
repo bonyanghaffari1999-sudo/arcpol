@@ -93,17 +93,18 @@ function imageFailed(event) {
         <button v-for="project in visibleProjects" :key="project.id" class="project-card" type="button" @click="emit('open-project', project, $event)">
           <span class="project-card-image">
             <img :src="projectCover(project)" :alt="locale === 'en' ? `Photograph for ${projectTitleLabel(project, locale, projectTitle)}` : `تصویر ${project.source === 'telegram-report' || (project.source === 'field-reports' && !/^G-\d+$/iu.test(project.code || '')) ? 'گزارش کارگاهی' : 'پروژه'}${project.usage ? ` با کاربری ${project.usage}` : ''}`" loading="lazy" @error="imageFailed">
-            <span class="project-card-code" :dir="project.code ? 'ltr' : 'auto'">{{ project.code ? localizeDigits(project.code, locale) : (locale === 'en' ? (project.source === 'field-reports' ? 'PHOTO RECORD' : 'COMPANY PROJECT') : (project.source === 'field-reports' ? 'گزارش تصویری' : 'پروژهٔ شرکت')) }}</span><span class="image-open" aria-hidden="true">↗</span>
+            <span class="project-card-code" :dir="project.code ? 'ltr' : 'auto'">{{ project.code ? localizeDigits(project.code, locale) : (locale === 'en' ? (project.source === 'field-reports' ? 'PHOTO RECORD' : 'COMPANY PROJECT') : (project.source === 'field-reports' ? 'گزارش تصویری' : 'پروژهٔ شرکت')) }}</span><span class="image-open" aria-hidden="true"><SiteIcon name="arrow-up-right" /></span>
           </span>
           <span class="project-card-body">
             <span class="project-card-status"><i :class="['status-dot', statusClass(project.status)]"></i>{{ projectStatusLabel(project.status, locale, projectStatus) }}<small :lang="projectTextLanguage(projectCategory(project), locale)" dir="auto">{{ projectTerm(projectCategory(project), locale) }}</small></span>
             <strong>{{ projectTitleLabel(project, locale, projectTitle) }}</strong>
             <span class="project-card-place"><span :lang="projectTextLanguage(project.address, locale)" dir="auto">{{ projectTerm(project.address, locale) }}</span> <i aria-hidden="true"></i> <span :lang="projectTextLanguage(project.usage, locale)" dir="auto">{{ projectTerm(project.usage, locale) }}</span></span>
             <span v-if="project.tags?.length" class="project-card-tags"><i v-for="tag in project.tags.slice(0, 2)" :key="tag" :lang="projectTextLanguage(tag, locale)" dir="auto">{{ projectTerm(tag, locale) }}</i></span>
+            <span class="project-card-link">{{ locale === 'en' ? 'View project' : 'مشاهدهٔ پروژه' }} <SiteIcon :name="locale === 'en' ? 'arrow-up-right' : 'arrow-left'" /></span>
           </span>
         </button>
       </div>
-      <div v-else class="empty-state"><span aria-hidden="true">⌕</span><h2>{{ locale === 'en' ? 'No projects found' : 'پروژه‌ای پیدا نشد' }}</h2><p>{{ locale === 'en' ? 'Change the search, category or status.' : 'عبارت جست‌وجو، دسته‌بندی یا وضعیت را تغییر دهید.' }}</p></div>
+      <div v-else class="empty-state"><span aria-hidden="true"><SiteIcon name="search" /></span><h2>{{ locale === 'en' ? 'No projects found' : 'پروژه‌ای پیدا نشد' }}</h2><p>{{ locale === 'en' ? 'Change the search, category or status.' : 'عبارت جست‌وجو، دسته‌بندی یا وضعیت را تغییر دهید.' }}</p></div>
 
       <div v-if="visibleProjectCount < filteredProjectCount" class="load-more-wrap">
         <button class="button button-outline" type="button" @click="emit('load-more')">{{ locale === 'en' ? 'Show more' : 'نمایش موارد بیشتر' }} <span>({{ projectNumber(filteredProjectCount - visibleProjectCount, locale) }} {{ locale === 'en' ? 'remaining' : 'باقی‌مانده' }})</span></button>

@@ -39,3 +39,6 @@ tmp/
 *.TIF
 *.tiff
 *.TIFF
+!public/share-preview.png
+
+!.env.google.example

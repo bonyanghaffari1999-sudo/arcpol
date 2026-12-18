@@ -1,14 +1,29 @@
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import AdminRecordEditor from './AdminRecordEditor.vue'
 import AdminMediaLibrary from './AdminMediaLibrary.vue'
 import TelegramProjectInbox from './TelegramProjectInbox.vue'
+import AdminSeoManager from './AdminSeoManager.vue'
+import AdminDashboardShell from './AdminDashboardShell.vue'
+import AdminOverview from './AdminOverview.vue'
+import AdminSectionHeader from './AdminSectionHeader.vue'
+import AdminEmptyState from './AdminEmptyState.vue'
+import { adminSections } from '../../admin-navigation.js'
+import AdminSeoWorkspace from './AdminSeoWorkspace.vue'
+import AdminGoogleDashboard from './AdminGoogleDashboard.vue'
+import AdminCustomPages from './AdminCustomPages.vue'
+import AdminNotes from './AdminNotes.vue'
+import AdminSmsSettings from './AdminSmsSettings.vue'
 import { createAdminPatch, deleteCollectionRecord, setCollectionRecord } from '../../admin-data.js'
 import { findServiceEvidence } from '../../service-details.js'
 import { countDocumentedProjectRecords, isCodedTelegramProject, isDocumentedCompanyProject, isIndependentProjectReport } from '../../project-archive.js'
+import { createSeoPageCatalog } from '../../seo-pages.js'
+import { whatsappHref } from '../../contact-utils.js'
 
+const emit = defineEmits(['logout'])
 const props = defineProps({
   enabled: { type: Boolean, required: true },
+  remoteAccess: { type: Boolean, required: true },
   hasBackup: { type: Boolean, required: true },
   storage: { type: String, required: true },
   overrides: { type: Object, required: true },
@@ -32,30 +47,17 @@ const props = defineProps({
   saveContactRequests: { type: Function, required: true },
 })
 
-const sections = [
-  { id: 'overview', label: 'نمای کلی' },
-  { id: 'projects', label: 'پروژه‌ها و گزارش‌ها' },
-  { id: 'telegram-inbox', label: 'صندوق تلگرام' },
-  { id: 'articles', label: 'مقاله‌ها' },
-  { id: 'site', label: 'اطلاعات و خدمات سایت' },
-  { id: 'media', label: 'رسانه‌ها و تصویرها' },
-  { id: 'contact-requests', label: 'درخواست‌های تماس' },
-  { id: 'feedback', label: 'بازخوردهای محلی' },
-  { id: 'trash', label: 'حذف‌شده‌ها' },
-]
-const section = ref('overview')
-const quickLinks = [
-  { id: 'projects', title: 'پروژه‌ها و گزارش‌ها', detail: 'گروه‌های پروژهٔ کددار را از گزارش‌های مستقل یا بدون کد جدا ببینید.', number: '01' },
-  { id: 'articles', title: 'مقاله‌ها و دانش فنی', detail: 'عنوان، متن و پیوست‌های مقاله را پیدا و ویرایش کنید.', number: '02' },
-  { id: 'site', title: 'صفحه‌ها و خدمات', detail: 'معرفی شرکت، دسته‌های خدمات و دامنه‌های همکاری را تغییر دهید.', number: '03' },
-  { id: 'media', title: 'کتابخانهٔ تصویرها', detail: 'تصویرها، نشان سایت و عکس‌های انتخاب‌شدهٔ صفحهٔ اصلی را مدیریت کنید.', number: '04' },
-  { id: 'feedback', title: 'بازخوردهای محلی', detail: 'بازخوردهای ذخیره‌شده روی همین رایانه را مرور کنید.', number: '05' },
-  { id: 'contact-requests', title: 'درخواست‌های تماس', detail: 'درخواست‌های ثبت‌شده در این نسخهٔ محلی را پیگیری کنید.', number: '06' },
-  { id: 'trash', title: 'حذف‌شده‌ها', detail: 'محتوای پنهان‌شده را در صورت نیاز بازگردانید.', number: '07' },
-]
+const sections = adminSections
+const requestedSection = new URLSearchParams(location.search).get('section')
+const section = ref(sections.some((s) => s.id === requestedSection) ? requestedSection : 'overview')
+const selectedSeoPath = ref('/')
+function openSeo(path) { selectedSeoPath.value = path; selectSection('seo') }
 const projectSource = ref('all')
 const search = ref('')
 const selectedKey = ref('')
+const pagePane = ref(null)
+const recordListPane = ref(null)
+const recordEditorPane = ref(null)
 const visibleLimit = ref(50)
 const dirty = ref(false)
 const busy = ref(false)
@@ -233,6 +235,19 @@ const pageMetrics = computed(() => [
   { label: 'مقاله', value: props.articles.length },
   { label: 'پیش‌نویس', value: draftCount.value },
 ])
+const seoPages = computed(() => {
+  const services = [...new Set([
+    ...(props.siteContent.serviceGroups || []).flatMap((group) => group.items || []),
+    ...(props.siteContent.additionalServices || []),
+  ].filter(Boolean))]
+  return createSeoPageCatalog({
+    services,
+    customPages: props.overrides.customPages || [],
+    translations: props.overrides.translations,
+    projects: props.projects.filter((record) => record.adminStatus !== 'draft'),
+    articles: props.articles.filter((record) => record.adminStatus !== 'draft'),
+  })
+})
 const trashItems = computed(() => {
   const list = []
   for (const key of props.overrides.projects.deleted || []) {
@@ -308,6 +323,10 @@ function selectSection(next) {
     contentRawMode.value = false
   }
   section.value = next
+  const address = new URL(window.location.href)
+  if (next === 'overview') address.searchParams.delete('section')
+  else address.searchParams.set('section', next)
+  window.history.replaceState(window.history.state, '', address)
   selectedKey.value = ''
   search.value = ''
   feedbackQuery.value = ''
@@ -317,15 +336,22 @@ function selectSection(next) {
   contentRawMode.value = false
   errorMessage.value = ''
   successMessage.value = ''
+  nextTick(() => pagePane.value?.scrollIntoView({ block: 'start' }))
 }
 
 function selectRecord(key) {
-  if (key === selectedKey.value) return
+  if (key === selectedKey.value) { showRecordEditor(); return }
   if (dirty.value && !window.confirm('تغییرهای ذخیره‌نشده دور ریخته شوند؟')) return
   selectedKey.value = key
   dirty.value = false
   errorMessage.value = ''
+  showRecordEditor()
 }
+
+function showRecordEditor() {
+  if (window.matchMedia('(max-width: 1150px)').matches) nextTick(() => recordEditorPane.value?.scrollIntoView({ block: 'start' }))
+}
+function showRecordList() { recordListPane.value?.scrollIntoView({ block: 'start' }) }
 
 function selectProjectSource(next) {
   if (next === projectSource.value) return
@@ -378,16 +404,20 @@ async function addRecord() {
     collection.added = [...(collection.added || []), record]
     const next = copy(props.overrides)
     next.projects = collection
-    await commit(next, 'پیش‌نویس پروژه ساخته شد؛ آن را تکمیل کنید.')
-    selectedKey.value = projectKey(record)
+    if (await commit(next, 'پیش‌نویس پروژه ساخته شد؛ آن را تکمیل کنید.')) {
+      selectedKey.value = projectKey(record)
+      showRecordEditor()
+    }
   } else if (section.value === 'articles') {
     const record = { id, adminStatus: 'draft', type: 'خبر', title: 'مقالهٔ جدید', author: '', date: '', excerpt: '', path: '', image: '' }
     const collection = { ...(props.overrides.articles || {}) }
     collection.added = [...(collection.added || []), record]
     const next = copy(props.overrides)
     next.articles = collection
-    await commit(next, 'پیش‌نویس مقاله ساخته شد؛ آن را تکمیل کنید.')
-    selectedKey.value = String(record.id)
+    if (await commit(next, 'پیش‌نویس مقاله ساخته شد؛ آن را تکمیل کنید.')) {
+      selectedKey.value = String(record.id)
+      showRecordEditor()
+    }
   }
 }
 
@@ -472,13 +502,15 @@ async function saveRecord(editedRecord) {
   await commit(next, 'اطلاعات رکورد ذخیره شد.')
 }
 
-async function saveArticleDetails(edited) {
-  if (!selectedRecord.value || edited.id !== selectedRecord.value.id) return setError(new Error('شناسهٔ مقاله قابل‌تغییر نیست.'))
-  const key = String(edited.id)
-  const base = props.baseArticleDetails.find((item) => String(item.id) === key) || null
+async function saveArticle({ record, details }) {
+  if (!selectedRecord.value || record.id !== selectedRecord.value.id || details.id !== record.id) return setError(new Error('شناسهٔ مقاله قابل‌تغییر نیست.'))
+  const key = String(record.id)
+  const base = selectedBaseRecord.value
+  const baseDetails = props.baseArticleDetails.find((item) => String(item.id) === key) || null
   const next = copy(props.overrides)
-  next.articleDetails = setCollectionRecord(next.articleDetails, key, base || edited, edited, !base)
-  await commit(next, 'متن و پیوست‌های مقاله ذخیره شد.')
+  next.articles = setCollectionRecord(next.articles, key, base || record, record, !base)
+  next.articleDetails = setCollectionRecord(next.articleDetails, key, baseDetails || details, details, !baseDetails)
+  await commit(next, 'اطلاعات، متن و پیوست‌های مقاله ذخیره شد.')
 }
 
 function setContentValue(path, value) {
@@ -661,10 +693,12 @@ function moveDirectoryGroup(groupIndex, offset) {
 }
 
 function quickCount(id) {
+  if (id === 'seo') return `${seoPages.value.length.toLocaleString('fa-IR')} پیوند`
   if (id === 'projects') return props.projects.length.toLocaleString('fa-IR')
   if (id === 'articles') return props.articles.length.toLocaleString('fa-IR')
   if (id === 'feedback') return props.feedback.length.toLocaleString('fa-IR')
   if (id === 'contact-requests') return props.contactRequests.length.toLocaleString('fa-IR')
+  if (id === 'sms') return 'SMS.ir'
   if (id === 'trash') return trashItems.value.length.toLocaleString('fa-IR')
   if (id === 'site') return `${contentDraft.value.serviceGroups?.length || 0} دستهٔ خدمت`
   return ''
@@ -760,6 +794,12 @@ async function markContactRequestContacted(entry) {
   }
 }
 
+function contactRequestWhatsappHref(entry) {
+  const greeting = entry.name ? `سلام ${entry.name}،` : 'سلام،'
+  const topic = entry.service ? ` دربارهٔ ${entry.service}` : ''
+  return whatsappHref(entry.phone, `${greeting} درخواست شما${topic} را دریافت کردیم. برای هماهنگی با شما در ارتباط خواهیم بود.`)
+}
+
 async function removeContactRequest(entry) {
   if (!window.confirm('این درخواست تماس از رایانه حذف شود؟')) return
   const next = props.contactRequests.filter((item) => item.id !== entry.id)
@@ -779,91 +819,64 @@ function formatDate(value) {
   const date = new Date(value)
   return Number.isNaN(date.getTime()) ? String(value) : new Intl.DateTimeFormat('fa-IR', { dateStyle: 'medium' }).format(date)
 }
+
+function termsAcceptanceLabel(entry) {
+  if (!entry?.termsAccepted) return ''
+  const acceptedAt = new Date(entry.termsAcceptedAt)
+  const timestamp = Number.isNaN(acceptedAt.getTime())
+    ? 'زمان ثبت نشده'
+    : new Intl.DateTimeFormat('fa-IR', { dateStyle: 'medium', timeStyle: 'short' }).format(acceptedAt)
+  return `پذیرش شرایط · نسخهٔ ${entry.termsVersion || '—'} · ${timestamp}`
+}
 </script>
 
 <template>
-  <div class="admin-page page-container">
-    <header class="admin-page-head">
-      <div>
-        <div class="admin-eyebrow">مدیریت محلی <span dir="ltr">/ ARCPOL CONTENT</span></div>
-        <h1>پنل مدیریت سایت</h1>
-        <p>ویرایش پروژه‌ها، گزارش‌ها، مقاله‌ها و محتوای سایت؛ تغییرها فقط با ذخیرهٔ شما ثبت می‌شوند.</p>
-      </div>
-      <div class="admin-head-actions">
-        <span class="local-badge" :class="enabled ? 'is-enabled' : 'is-disabled'">{{ enabled ? 'فقط روی همین رایانه' : 'پنل محلی در دسترس نیست' }}</span>
-        <span v-if="enabled" class="local-badge is-enabled">{{ storage === 'mariadb' ? 'ذخیره‌سازی MariaDB' : 'ذخیره‌سازی JSON محلی' }}</span>
-        <a class="admin-button admin-button-secondary" href="/">بازگشت به سایت</a>
-        <button class="admin-button admin-button-secondary" type="button" :disabled="!enabled || !hasBackup || busy" @click="undoLastSave">بازگردانی آخرین ذخیره</button>
-      </div>
-    </header>
-
+  <AdminDashboardShell :sections="sections" :section="section" @select="selectSection" @logout="emit('logout')">
+  <template #toolbar>
+    <UBadge v-if="enabled" color="neutral" variant="subtle">{{ storage === 'mariadb' ? 'MariaDB' : 'JSON' }}</UBadge>
+    <UButton color="neutral" variant="outline" icon="i-lucide-undo-2" :disabled="!enabled || !hasBackup || busy" @click="undoLastSave">بازگردانی آخرین ذخیره</UButton>
+  </template>
+  <div ref="pagePane" class="admin-page">
     <div v-if="!enabled" class="admin-offline" role="status">
-      <h2>پنل فقط روی نسخهٔ محلی فعال است</h2>
-      <p>این صفحه در نسخهٔ عمومی امکان ویرایش ندارد. سایت را با پیش‌نمایش توسعهٔ محلی باز کنید تا ذخیره‌سازی و پشتیبان‌گیری فعال شود.</p>
+      <h2>{{ remoteAccess ? 'پنل مدیریت موقتاً در دسترس نیست' : 'پنل فقط روی نسخهٔ محلی فعال است' }}</h2>
+      <p>{{ remoteAccess ? 'ارتباط با سرویس امن مدیریت برقرار نشد. چند لحظهٔ دیگر دوباره تلاش کنید.' : 'این صفحه در نسخهٔ عمومی امکان ویرایش ندارد. سایت را با پیش‌نمایش توسعهٔ محلی باز کنید تا ذخیره‌سازی و پشتیبان‌گیری فعال شود.' }}</p>
       <a class="admin-button admin-button-primary" href="/">رفتن به صفحهٔ اصلی</a>
     </div>
 
     <template v-else>
-      <section class="admin-metrics" aria-label="نمای کلی اطلاعات سایت">
-        <div v-for="metric in pageMetrics" :key="metric.label"><span>{{ metric.label }}</span><strong>{{ metric.value.toLocaleString('fa-IR') }}</strong><small v-if="metric.note">{{ metric.note }}</small></div>
-      </section>
-
       <div v-if="successMessage" class="admin-notice" role="status">{{ successMessage }}</div>
       <div v-if="errorMessage" class="admin-error" role="alert">{{ errorMessage }}</div>
 
       <div class="admin-workspace">
-        <nav class="admin-sidebar" aria-label="بخش‌های مدیریت">
-          <button v-for="item in sections" :key="item.id" type="button" :class="{ active: section === item.id }" :aria-pressed="section === item.id" @click="selectSection(item.id)">
-            <span>{{ item.label }}</span>
-            <small v-if="item.id === 'overview'">شروع</small>
-            <small v-if="item.id === 'projects'">{{ projects.length.toLocaleString('fa-IR') }}</small>
-            <small v-else-if="item.id === 'telegram-inbox'">LIVE</small>
-            <small v-else-if="item.id === 'articles'">{{ articles.length.toLocaleString('fa-IR') }}</small>
-            <small v-else-if="item.id === 'contact-requests'">{{ contactRequests.length.toLocaleString('fa-IR') }}</small>
-            <small v-else-if="item.id === 'feedback'">{{ feedback.length.toLocaleString('fa-IR') }}</small>
-            <small v-else-if="item.id === 'trash'">{{ trashItems.length.toLocaleString('fa-IR') }}</small>
-          </button>
-          <p class="admin-sidebar-note">پروژه‌های حذف‌شده به‌صورت پنهان نگهداری می‌شوند تا بتوانید آن‌ها را بازگردانید.</p>
-        </nav>
+        <AdminOverview v-if="section === 'overview'" :metrics="pageMetrics" @select="selectSection">
+          <AdminSeoWorkspace compact @open-workspace="selectSection('seo-workspace')" @open-google="selectSection('google')" />
+        </AdminOverview>
 
-        <section v-if="section === 'overview'" class="admin-overview">
-          <div class="record-list-head">
-            <div><span class="admin-eyebrow">دسترسی سریع</span><h2>از کجا شروع کنیم؟</h2><p>سوابق پروژه و گروه‌های کددار را از گزارش‌های مستقل یا بدون کد جدا فیلتر کن.</p></div>
-          </div>
-          <div class="admin-quick-links">
-            <button v-for="item in quickLinks" :key="item.id" class="admin-quick-card" type="button" @click="selectSection(item.id)">
-              <span class="quick-card-number" dir="ltr">{{ item.number }}</span>
-              <strong>{{ item.title }}</strong>
-              <small>{{ item.detail }}</small>
-              <span class="quick-card-meta">{{ quickCount(item.id) }} <span aria-hidden="true">↗</span></span>
-            </button>
-          </div>
-          <div class="admin-overview-note"><span class="note-icon" aria-hidden="true">i</span><p>پیش از جابه‌جایی، تغییرهای ذخیره‌نشده تأیید می‌شوند. هر ذخیره پشتیبان می‌سازد و آخرین ذخیره از بالای پنل قابل‌بازگردانی است.</p></div>
-        </section>
-
-        <section v-else-if="['projects', 'articles'].includes(section)" class="admin-records">
-          <div class="record-list-head">
-            <div><span class="admin-eyebrow">{{ section === 'projects' ? 'آرشیو تصویری' : 'دانش فنی' }}</span><h2>{{ section === 'projects' ? 'پروژه‌ها و گزارش‌ها' : 'مقاله‌ها' }}</h2></div>
-            <button class="admin-button admin-button-primary" type="button" :disabled="busy" @click="addRecord">{{ section === 'projects' ? 'پروژهٔ جدید' : 'مقالهٔ جدید' }}</button>
-          </div>
+        <section v-else-if="['projects', 'articles'].includes(section)" ref="recordListPane" class="admin-records">
+          <AdminSectionHeader :title="section === 'projects' ? 'پروژه‌ها و گزارش‌ها' : 'مقاله‌ها'"
+            :eyebrow="section === 'projects' ? 'آرشیو تصویری' : 'دانش فنی'"
+            :icon="section === 'projects' ? 'i-lucide-building-2' : 'i-lucide-book-open'">
+            <template #actions><UButton icon="i-lucide-plus" :disabled="busy" @click="addRecord">{{ section === 'projects' ? 'پروژهٔ جدید' : 'مقالهٔ جدید' }}</UButton></template>
+          </AdminSectionHeader>
 
           <div v-if="section === 'projects'" class="source-filter" aria-label="فیلتر نوع رکورد">
             <button v-for="filter in [{id:'all',label:'همهٔ رکوردها'}, {id:'company',label:'سوابق و گروه‌های پروژه'}, {id:'linked',label:'گروه‌های کددار تلگرام'}, {id:'independent',label:'گزارش‌های مستقل/بدون کد'}]" :key="filter.id" type="button" :aria-pressed="projectSource === filter.id" @click="selectProjectSource(filter.id)">{{ filter.label }} <small>{{ sourceCounts[filter.id].toLocaleString('fa-IR') }}</small></button>
           </div>
 
-          <label class="admin-search"><span class="sr-only">جست‌وجو میان رکوردها</span><input v-model="search" type="search" placeholder="جست‌وجو با کد، عنوان، منطقه یا خدمت"><span aria-hidden="true">⌕</span></label>
+          <label class="admin-search"><span class="sr-only">جست‌وجو میان رکوردها</span><input v-model="search" type="search" placeholder="جست‌وجو با کد، عنوان، منطقه یا خدمت"><span aria-hidden="true"><SiteIcon name="search" /></span></label>
 
           <div class="record-list" aria-label="فهرست رکوردها">
             <button v-for="record in visibleRecords" :key="keyFor(record)" type="button" class="record-row" :class="{ selected: selectedKey === keyFor(record) }" :aria-pressed="selectedKey === keyFor(record)" @click="selectRecord(keyFor(record))">
               <span class="record-row-main"><strong>{{ titleFor(record) }}</strong><small>{{ section === 'projects' ? `${record.address || 'موقعیت ثبت نشده'} · ${record.usage || 'کاربری ثبت نشده'}` : `${record.date || 'بدون تاریخ'} · ${record.type || 'مقاله'}` }}</small></span>
               <span class="record-row-tag" :class="{ draft: record.adminStatus === 'draft' }">{{ sourceLabel(record) }}</span>
             </button>
-            <p v-if="!visibleRecords.length" class="admin-empty-note">موردی پیدا نشد.</p>
+            <AdminEmptyState v-if="!visibleRecords.length" title="موردی پیدا نشد" description="عبارت جست‌وجو یا فیلترها را تغییر دهید." icon="i-lucide-search" />
           </div>
           <button v-if="visibleRecords.length < filteredRecords.length" class="admin-button admin-button-secondary show-more" type="button" @click="visibleLimit += 50">نمایش موارد بیشتر</button>
         </section>
 
-        <section v-if="['projects', 'articles'].includes(section)" class="admin-editor-pane">
+        <section v-if="['projects', 'articles'].includes(section)" ref="recordEditorPane" class="admin-editor-pane">
+          <UButton v-if="selectedRecord" class="admin-mobile-back" color="neutral" variant="outline" icon="i-lucide-arrow-up" @click="showRecordList">بازگشت به فهرست</UButton>
           <AdminRecordEditor
             v-if="selectedRecord"
             :key="`${section}:${selectedKey}`"
@@ -873,10 +886,10 @@ function formatDate(value) {
             :upload-image="uploadImage"
             @save="saveRecord"
             @delete="deleteSelected"
-            @save-article-details="saveArticleDetails"
+            @save-article="saveArticle"
             @dirty-change="dirty = $event"
           />
-          <div v-else class="admin-empty-editor"><span>انتخاب رکورد</span><p>از فهرست کناری یک مورد را انتخاب کنید یا یک مورد تازه بسازید.</p></div>
+          <AdminEmptyState v-else title="انتخاب رکورد" description="از فهرست یک مورد را انتخاب کنید یا مورد تازه‌ای بسازید." icon="i-lucide-file-pen-line" />
         </section>
 
         <TelegramProjectInbox
@@ -886,11 +899,27 @@ function formatDate(value) {
           :open-draft="openTelegramDraft"
         />
 
+        <AdminSeoWorkspace v-else-if="section === 'seo-workspace'" :pages="seoPages"
+          @dirty-change="dirty = $event" @open-google="selectSection('google')" @open-seo="openSeo" />
+        <AdminGoogleDashboard v-else-if="section === 'google'" @open-seo="openSeo" />
+        <AdminSmsSettings v-else-if="section === 'sms'" @dirty-change="dirty = $event" />
+        <AdminNotes v-else-if="section === 'notes'" @dirty-change="dirty = $event" />
+        <AdminCustomPages v-else-if="section === 'custom-pages'" :overrides="overrides" :save-overrides="saveOverrides" :upload-image="uploadImage" @dirty-change="dirty = $event" />
+        <AdminSeoManager
+          v-else-if="section === 'seo'"
+          :pages="seoPages"
+          :initial-path="selectedSeoPath"
+          :overrides="overrides"
+          :save-overrides="saveOverrides"
+          @dirty-change="dirty = $event"
+        />
+
         <section v-else-if="section === 'site'" class="admin-site-content">
-          <div class="record-list-head">
-            <div><span class="admin-eyebrow">محتوای قابل‌ویرایش</span><h2>اطلاعات و خدمات سایت</h2><p>متن‌های معرفی و اطلاعات شرکت را مستقیم ویرایش کنید؛ برای رشته‌ها، اصول و فهرست‌های چندبخشی، ویرایش کامل در دسترس است.</p></div>
-            <div class="record-actions"><button class="admin-button admin-button-secondary" type="button" @click="toggleContentRaw">{{ contentRawMode ? 'بازگشت به فرم' : 'ویرایش پیشرفتهٔ داده‌ها' }}</button><button class="admin-button admin-button-primary" type="button" :disabled="busy || !dirty" @click="saveSiteContent">{{ dirty ? 'ذخیرهٔ تغییرها' : 'تغییری برای ذخیره نیست' }}</button></div>
-          </div>
+          <AdminSectionHeader title="اطلاعات و خدمات سایت" eyebrow="محتوای قابل‌ویرایش" icon="i-lucide-settings-2"
+            description="متن‌های معرفی، خدمات و دامنه‌های همکاری را ویرایش کنید.">
+            <template #actions><UButton color="neutral" variant="outline" @click="toggleContentRaw">{{ contentRawMode ? 'بازگشت به فرم' : 'ویرایش پیشرفتهٔ داده‌ها' }}</UButton>
+              <UButton icon="i-lucide-save" :disabled="busy || !dirty" @click="saveSiteContent">{{ dirty ? 'ذخیرهٔ تغییرها' : 'تغییری برای ذخیره نیست' }}</UButton></template>
+          </AdminSectionHeader>
           <div v-if="contentRawMode" class="admin-field">
             <label for="admin-site-content-json">همهٔ اطلاعات صفحه‌ها و خدمات <span dir="ltr">JSON</span></label>
             <textarea id="admin-site-content-json" v-model="contentRaw" dir="ltr" rows="32" spellcheck="false"></textarea>
@@ -917,7 +946,7 @@ function formatDate(value) {
                 <button class="admin-button admin-button-secondary" type="button" @click="addServiceGroup">افزودن دسته</button>
               </div>
               <details v-for="(group, groupIndex) in contentDraft.serviceGroups || []" :key="group.id || groupIndex" class="admin-service-group" :open="groupIndex === 0">
-                <summary><span><strong>{{ group.title || 'دستهٔ بدون عنوان' }}</strong><small>{{ (group.items || []).length.toLocaleString('fa-IR') }} خدمت</small></span><span class="admin-details-chevron" aria-hidden="true">⌄</span></summary>
+                <summary><span><strong>{{ group.title || 'دستهٔ بدون عنوان' }}</strong><small>{{ (group.items || []).length.toLocaleString('fa-IR') }} خدمت</small></span><span class="admin-details-chevron" aria-hidden="true"><SiteIcon name="chevron-down" /></span></summary>
                 <div class="admin-service-fields">
                   <div class="admin-form-grid">
                     <label class="admin-field">عنوان دسته<input :value="group.title" @input="setContentValue(['serviceGroups', groupIndex, 'title'], $event.target.value)"></label>
@@ -927,7 +956,7 @@ function formatDate(value) {
                   <div class="admin-service-list-head"><strong>موارد این دسته</strong><button class="admin-button admin-button-secondary" type="button" @click="addServiceItem(groupIndex)">افزودن خدمت</button></div>
                   <div v-for="(item, itemIndex) in group.items || []" :key="`${group.id || groupIndex}:${itemIndex}`" class="admin-service-item-row">
                     <label class="admin-field"><span class="sr-only">عنوان خدمت {{ itemIndex + 1 }}</span><input :value="item" @input="updateServiceItem(groupIndex, itemIndex, $event.target.value)"></label>
-                    <button class="admin-icon-button" type="button" :aria-label="`حذف ${item || 'خدمت'}`" @click="removeServiceItem(groupIndex, itemIndex)">×</button>
+                    <button class="admin-icon-button" type="button" :aria-label="`حذف ${item || 'خدمت'}`" @click="removeServiceItem(groupIndex, itemIndex)"><SiteIcon name="close" /></button>
                   </div>
                   <button class="admin-remove-group" type="button" @click="removeServiceGroup(groupIndex)">برداشتن این دسته از سایت</button>
                 </div>
@@ -945,7 +974,7 @@ function formatDate(value) {
                 </summary>
                 <p>با انتخاب هر مورد، فقط نام خدمت در فرم پایین انتخاب می‌شود. تصویر به‌صورت خودکار وصل نمی‌شود؛ نمونه را فقط اگر واقعاً مربوط به همان خدمت است انتخاب و ذخیره کنید.</p>
                 <div class="admin-pending-service-list">
-                  <button v-for="service in servicesAwaitingSelection" :key="service" type="button" class="admin-pending-service" @click="chooseServiceExample(service)">{{ service }} <span aria-hidden="true">↓</span></button>
+                  <button v-for="service in servicesAwaitingSelection" :key="service" type="button" class="admin-pending-service" @click="chooseServiceExample(service)">{{ service }} <span aria-hidden="true"><SiteIcon name="arrow-down" /></span></button>
                 </div>
               </details>
               <div class="admin-service-example-form admin-form-grid">
@@ -977,7 +1006,7 @@ function formatDate(value) {
                 </label>
                 <div class="admin-service-image-grid" role="group" aria-label="انتخاب تصویر از پروژهٔ ثبت‌شده">
                   <button v-for="image in visibleExampleImageOptions" :key="image.image" type="button" class="admin-service-image-choice" :class="{ 'is-selected': serviceExampleImage === image.image }" :aria-pressed="serviceExampleImage === image.image" :aria-label="`انتخاب تصویر ${image.number.toLocaleString('fa-IR')}${image.title ? `، ${image.title}` : ''}`" @click="serviceExampleImage = image.image">
-                    <img :src="image.image" alt="" width="180" height="135" loading="lazy">
+                    <img :src="image.image" alt="" width="180" height="135" loading="lazy" decoding="async">
                     <span>{{ image.title || `تصویر ${image.number.toLocaleString('fa-IR')}` }}</span>
                     <small v-if="image.date">{{ exampleImageDate(image.date) }}</small>
                   </button>
@@ -990,7 +1019,7 @@ function formatDate(value) {
               <p class="admin-service-example-note">انتخاب شرکت برای صفحهٔ خدمت است؛ منبع اصلی همچنان صفحهٔ همان پروژه می‌ماند. پیش از ذخیره، موارد را مرور کنید.</p>
               <div v-if="savedServiceExamples.length" class="admin-service-example-list">
                 <div v-for="entry in savedServiceExamples" :key="entry.id || entry.index" class="admin-service-example-row">
-                  <img v-if="entry.project && entry.image" :src="entry.image" alt="پیش‌نمایش تصویر انتخاب‌شده" loading="lazy">
+                  <img v-if="entry.project && entry.image" :src="entry.image" alt="پیش‌نمایش تصویر انتخاب‌شده" loading="lazy" decoding="async">
                   <div class="admin-service-example-fields">
                     <label class="admin-field">خدمت
                       <select :value="entry.service" @change="updateServiceExample(entry.index, 'service', $event.target.value)">
@@ -1011,7 +1040,7 @@ function formatDate(value) {
                       </select>
                     </label>
                   </div>
-                  <button class="admin-icon-button" type="button" :aria-label="`حذف نمونهٔ ${entry.service || 'خدمت'}`" @click="removeServiceExample(entry.index)">×</button>
+                  <button class="admin-icon-button" type="button" :aria-label="`حذف نمونهٔ ${entry.service || 'خدمت'}`" @click="removeServiceExample(entry.index)"><SiteIcon name="close" /></button>
                 </div>
               </div>
               <p v-else class="service-evidence-empty">هنوز نمونه‌ای انتخاب نشده است. تصویرها فقط پس از انتخاب و ذخیره در صفحهٔ عمومی نمایش داده می‌شوند.</p>
@@ -1023,7 +1052,7 @@ function formatDate(value) {
                 <button class="admin-button admin-button-secondary" type="button" @click="addTeamResponsibility">افزودن حوزه</button>
               </div>
               <details v-for="(role, roleIndex) in contentDraft.teamResponsibilities || []" :key="role.id || roleIndex" class="admin-service-group" :open="roleIndex === 0">
-                <summary><span><strong>{{ role.title || 'حوزهٔ بدون عنوان' }}</strong><small>{{ (role.responsibilities || []).length.toLocaleString('fa-IR') }} مسئولیت</small></span><span class="admin-details-chevron" aria-hidden="true">⌄</span></summary>
+                <summary><span><strong>{{ role.title || 'حوزهٔ بدون عنوان' }}</strong><small>{{ (role.responsibilities || []).length.toLocaleString('fa-IR') }} مسئولیت</small></span><span class="admin-details-chevron" aria-hidden="true"><SiteIcon name="chevron-down" /></span></summary>
                 <div class="admin-service-fields">
                   <div class="admin-form-grid">
                     <label class="admin-field">عنوان حوزه<input :value="role.title" @input="setContentValue(['teamResponsibilities', roleIndex, 'title'], $event.target.value)"></label>
@@ -1033,7 +1062,7 @@ function formatDate(value) {
                   <div class="admin-service-list-head"><strong>مسئولیت‌ها</strong><button class="admin-button admin-button-secondary" type="button" @click="addTeamDuty(roleIndex)">افزودن مسئولیت</button></div>
                   <div v-for="(duty, dutyIndex) in role.responsibilities || []" :key="`${role.id || roleIndex}:${dutyIndex}`" class="admin-service-item-row">
                     <label class="admin-field"><span class="sr-only">مسئولیت {{ dutyIndex + 1 }} برای {{ role.title }}</span><input :value="duty" @input="setContentValue(['teamResponsibilities', roleIndex, 'responsibilities', dutyIndex], $event.target.value)"></label>
-                    <button class="admin-icon-button" type="button" :aria-label="`حذف مسئولیت ${duty}`" @click="removeTeamDuty(roleIndex, dutyIndex)">×</button>
+                    <button class="admin-icon-button" type="button" :aria-label="`حذف مسئولیت ${duty}`" @click="removeTeamDuty(roleIndex, dutyIndex)"><SiteIcon name="close" /></button>
                   </div>
                   <button class="admin-remove-group" type="button" @click="removeTeamResponsibility(roleIndex)">برداشتن این حوزه از صفحهٔ درباره</button>
                 </div>
@@ -1047,7 +1076,7 @@ function formatDate(value) {
               </div>
               <div v-for="(item, index) in contentDraft.additionalServices || []" :key="`additional:${index}`" class="admin-service-item-row">
                 <label class="admin-field"><span class="sr-only">عنوان خدمت تکمیلی {{ index + 1 }}</span><input :value="item" @input="updateAdditionalService(index, $event.target.value)"></label>
-                <button class="admin-icon-button" type="button" :aria-label="`حذف ${item || 'خدمت تکمیلی'}`" @click="removeAdditionalService(index)">×</button>
+                <button class="admin-icon-button" type="button" :aria-label="`حذف ${item || 'خدمت تکمیلی'}`" @click="removeAdditionalService(index)"><SiteIcon name="close" /></button>
               </div>
             </section>
 
@@ -1056,7 +1085,7 @@ function formatDate(value) {
                 <div><span class="admin-eyebrow">صفحهٔ درباره</span><h3 id="admin-team-directory-editor-title">نام، سمت و ترتیب اعضای تیم</h3><p>نام‌ها و سمت‌ها از معرفی قبلی شرکت برداشته شده‌اند. عکس هر همکار را از کتابخانهٔ رسانه ویرایش کنید.</p></div>
               </div>
               <details v-for="(group, groupIndex) in contentDraft.teamDirectory || []" :key="group.id || groupIndex" class="admin-service-group" :open="groupIndex === 0">
-                <summary><span><strong>{{ group.title || 'گروه بدون عنوان' }}</strong><small>{{ (group.members || []).length.toLocaleString('fa-IR') }} نفر</small></span><span class="admin-details-chevron" aria-hidden="true">⌄</span></summary>
+                <summary><span><strong>{{ group.title || 'گروه بدون عنوان' }}</strong><small>{{ (group.members || []).length.toLocaleString('fa-IR') }} نفر</small></span><span class="admin-details-chevron" aria-hidden="true"><SiteIcon name="chevron-down" /></span></summary>
                 <div class="admin-service-fields">
                   <div class="admin-form-grid">
                     <label class="admin-field field-wide">عنوان گروه<input :value="group.title" @input="setContentValue(['teamDirectory', groupIndex, 'title'], $event.target.value)"></label>
@@ -1072,9 +1101,9 @@ function formatDate(value) {
                       </select>
                     </label>
                     <div class="admin-team-directory-actions">
-                      <button class="admin-icon-button" type="button" :disabled="memberIndex === 0" :aria-label="`انتقال ${member.name || member.role} به بالا`" @click="moveDirectoryMember(groupIndex, memberIndex, -1)">↑</button>
-                      <button class="admin-icon-button" type="button" :disabled="memberIndex === (group.members || []).length - 1" :aria-label="`انتقال ${member.name || member.role} به پایین`" @click="moveDirectoryMember(groupIndex, memberIndex, 1)">↓</button>
-                      <button class="admin-icon-button" type="button" :aria-label="`حذف ${member.name || member.role}`" @click="removeDirectoryMember(groupIndex, memberIndex)">×</button>
+                      <button class="admin-icon-button" type="button" :disabled="memberIndex === 0" :aria-label="`انتقال ${member.name || member.role} به بالا`" @click="moveDirectoryMember(groupIndex, memberIndex, -1)"><SiteIcon name="arrow-up" /></button>
+                      <button class="admin-icon-button" type="button" :disabled="memberIndex === (group.members || []).length - 1" :aria-label="`انتقال ${member.name || member.role} به پایین`" @click="moveDirectoryMember(groupIndex, memberIndex, 1)"><SiteIcon name="arrow-down" /></button>
+                      <button class="admin-icon-button" type="button" :aria-label="`حذف ${member.name || member.role}`" @click="removeDirectoryMember(groupIndex, memberIndex)"><SiteIcon name="close" /></button>
                     </div>
                   </div>
                   <div class="admin-team-directory-actions admin-team-directory-group-actions">
@@ -1088,7 +1117,7 @@ function formatDate(value) {
             <section class="admin-service-editor" aria-labelledby="admin-engagement-editor-title">
               <div class="admin-subsection-head"><div><span class="admin-eyebrow">روش‌های همکاری</span><h3 id="admin-engagement-editor-title">دامنهٔ همکاری</h3><p>توضیح مدل‌های همکاری در صفحهٔ خدمات از این بخش گرفته می‌شود.</p></div></div>
               <details v-for="(model, modelIndex) in contentDraft.engagementModels || []" :key="model.number || modelIndex" class="admin-service-group">
-                <summary><span><strong>{{ model.title || 'روش همکاری' }}</strong><small>{{ model.english }}</small></span><span class="admin-details-chevron" aria-hidden="true">⌄</span></summary>
+                <summary><span><strong>{{ model.title || 'روش همکاری' }}</strong><small>{{ model.english }}</small></span><span class="admin-details-chevron" aria-hidden="true"><SiteIcon name="chevron-down" /></span></summary>
                 <div class="admin-service-fields admin-form-grid">
                   <label class="admin-field">عنوان همکاری<input :value="model.title" @input="setContentValue(['engagementModels', modelIndex, 'title'], $event.target.value)"></label>
                   <label class="admin-field">عنوان انگلیسی<input :value="model.english" dir="ltr" @input="setContentValue(['engagementModels', modelIndex, 'english'], $event.target.value)"></label>
@@ -1112,44 +1141,47 @@ function formatDate(value) {
         />
 
         <section v-else-if="section === 'contact-requests'" class="admin-contact-requests-section">
-          <div class="record-list-head"><div><span class="admin-eyebrow">اطلاعات محلی و خصوصی</span><h2>درخواست‌های تماس</h2><p>اطلاعات درخواست فقط روی همین رایانه ذخیره می‌شود و تماس یا ارسال خودکار انجام نمی‌شود.</p></div></div>
-          <label class="admin-search"><span class="sr-only">جست‌وجوی درخواست تماس</span><input v-model="contactRequestsQuery" type="search" placeholder="جست‌وجو با نام، شماره یا موضوع"><span aria-hidden="true">⌕</span></label>
+          <AdminSectionHeader title="درخواست‌های مشاوره" eyebrow="سرنخ‌های ثبت‌شده از فرم صفحهٔ اصلی" description="اطلاعات تماس، موضوع و توضیحات را بررسی و پیگیری کنید." icon="i-lucide-contact" />
+          <label class="admin-search"><span class="sr-only">جست‌وجوی درخواست تماس</span><input v-model="contactRequestsQuery" type="search" placeholder="جست‌وجو با نام، شماره یا موضوع"><span aria-hidden="true"><SiteIcon name="search" /></span></label>
           <article v-for="entry in filteredContactRequests" :key="entry.id" class="contact-request-record">
             <header><div><strong>{{ entry.name || 'نام وارد نشده' }}</strong><span>{{ entry.service || 'موضوع مشخص نشده' }} · {{ formatDate(entry.createdAt) }}</span></div><span class="contact-request-status" :class="{ 'is-contacted': entry.status === 'contacted' }">{{ entry.status === 'contacted' ? 'پیگیری‌شده' : 'جدید' }}</span></header>
             <a class="contact-request-phone" :href="`tel:${entry.phone}`" dir="ltr">{{ entry.phone }}</a>
-            <p v-if="entry.details">{{ entry.details }}</p>
-            <div class="contact-request-actions"><button v-if="entry.status !== 'contacted'" class="admin-button admin-button-secondary" type="button" :disabled="busy" @click="markContactRequestContacted(entry)">ثبت پیگیری</button><button class="admin-button admin-button-danger" type="button" :disabled="busy" @click="removeContactRequest(entry)">حذف درخواست</button></div>
+            <p v-if="entry.message || entry.details" class="contact-request-message">{{ entry.message || entry.details }}</p>
+            <small v-if="entry.termsAccepted" class="terms-acceptance-detail">{{ termsAcceptanceLabel(entry) }}</small>
+            <div class="contact-request-actions"><a class="admin-button admin-button-secondary" :href="contactRequestWhatsappHref(entry)" target="_blank" rel="noopener noreferrer">گفت‌وگو در واتساپ <SiteIcon name="arrow-up-right" /></a><button v-if="entry.status !== 'contacted'" class="admin-button admin-button-secondary" type="button" :disabled="busy" @click="markContactRequestContacted(entry)">ثبت پیگیری</button><button class="admin-button admin-button-danger" type="button" :disabled="busy" @click="removeContactRequest(entry)">حذف درخواست</button></div>
           </article>
-          <p v-if="!filteredContactRequests.length" class="admin-empty-editor">درخواست تماسی در این نسخهٔ محلی ثبت نشده است.</p>
+          <AdminEmptyState v-if="!filteredContactRequests.length" title="درخواستی پیدا نشد" icon="i-lucide-contact" />
         </section>
 
         <section v-else-if="section === 'feedback'" class="admin-feedback-section">
-          <div class="record-list-head"><div><span class="admin-eyebrow">ذخیره‌شده روی همین رایانه</span><h2>بازخوردهای محلی</h2><p>این فرم‌ها به سرور عمومی ارسال نمی‌شوند.</p></div></div>
-          <label class="admin-search"><span class="sr-only">جست‌وجوی بازخورد</span><input v-model="feedbackQuery" type="search" placeholder="جست‌وجو بر اساس نام، موضوع یا متن"><span aria-hidden="true">⌕</span></label>
+          <AdminSectionHeader title="بازخوردهای محلی" eyebrow="ذخیره‌شده روی همین رایانه" description="این فرم‌ها به سرور عمومی ارسال نمی‌شوند." icon="i-lucide-message-circle" />
+          <label class="admin-search"><span class="sr-only">جست‌وجوی بازخورد</span><input v-model="feedbackQuery" type="search" placeholder="جست‌وجو بر اساس نام، موضوع یا متن"><span aria-hidden="true"><SiteIcon name="search" /></span></label>
           <article v-for="entry in filteredFeedback" :key="`${entry.savedAt}-${entry.subject}`" class="feedback-record">
             <header><div><strong>{{ entry.subject }}</strong><span>{{ entry.name }} · {{ formatDate(entry.savedAt) }} · امتیاز {{ entry.rating || '—' }} از ۵</span></div><button class="admin-button admin-button-danger" type="button" :disabled="busy" @click="removeFeedback(props.feedback.indexOf(entry))">حذف بازخورد</button></header>
             <p>{{ entry.details }}</p>
+            <small v-if="entry.termsAccepted" class="terms-acceptance-detail">{{ termsAcceptanceLabel(entry) }}</small>
           </article>
-          <p v-if="!filteredFeedback.length" class="admin-empty-editor">بازخورد محلی ثبت نشده است.</p>
+          <AdminEmptyState v-if="!filteredFeedback.length" title="بازخوردی پیدا نشد" icon="i-lucide-message-circle" />
         </section>
 
         <section v-else-if="section === 'trash'" class="admin-trash-section">
-          <div class="record-list-head"><div><span class="admin-eyebrow">قابل‌بازگردانی</span><h2>حذف‌شده‌ها</h2><p>این موارد از سایت عمومی پنهان شده‌اند؛ برای بازگرداندنشان دکمهٔ مقابل را بزنید.</p></div></div>
+          <AdminSectionHeader title="حذف‌شده‌ها" eyebrow="قابل‌بازگردانی" description="محتوا از سایت عمومی پنهان شده است و می‌توانید آن را بازگردانید." icon="i-lucide-trash-2" />
           <article v-for="item in trashItems" :key="`${item.collection}:${item.key}`" class="trash-row">
             <div><strong>{{ item.label }}</strong><span>{{ item.detail }}</span></div><button class="admin-button admin-button-secondary" type="button" :disabled="busy" @click="restoreTrashItem(item)">بازگردانی</button>
           </article>
-          <p v-if="!trashItems.length" class="admin-empty-editor">مورد حذف‌شده‌ای وجود ندارد.</p>
+          <AdminEmptyState v-if="!trashItems.length" title="حذف‌شده‌ای وجود ندارد" icon="i-lucide-trash-2" />
         </section>
       </div>
     </template>
   </div>
+  </AdminDashboardShell>
 </template>
 
 <style scoped>
 .admin-page { display: grid; gap: var(--space-6); padding-block: var(--space-8) var(--space-16); }
 .admin-page-head, .record-list-head, .admin-head-actions, .record-actions { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); }
 .admin-page-head { align-items: flex-start; padding-bottom: var(--space-6); border-bottom: 1px solid var(--border-subtle); }
-.admin-page-head h1, .record-list-head h2 { margin: var(--space-1) 0; color: var(--text-primary); font-size: var(--text-page-title); }
+.admin-page-head h1, .record-list-head h2 { margin: var(--space-1) 0; color: var(--text-primary); font-size: var(--text-page-title); font-weight: var(--weight-bold); }
 .admin-page-head p, .record-list-head p { margin: 0; color: var(--text-secondary); line-height: var(--line-body); }
 .admin-eyebrow { color: var(--brand-green); font-size: var(--text-caption); letter-spacing: .06em; }
 .admin-head-actions { flex-wrap: wrap; justify-content: flex-end; }
@@ -1169,7 +1201,7 @@ function formatDate(value) {
 .admin-metrics div { display: grid; gap: var(--space-2); padding: var(--space-4); border-inline-end: 1px solid var(--border-subtle); }
 .admin-metrics div:last-child { border-inline-end: 0; }
 .admin-metrics span { color: var(--text-secondary); font-size: var(--text-small); }
-.admin-metrics strong { color: var(--brand-forest); font-size: var(--text-metric); font-weight: 500; }
+.admin-metrics strong { color: var(--brand-forest); font-size: var(--text-metric); font-weight: var(--weight-semibold); }
 .admin-metrics small { color: var(--text-subtle); font-size: var(--text-caption); line-height: var(--line-body); }
 .admin-notice, .admin-error { padding: var(--space-3) var(--space-4); border-inline-start: 3px solid var(--brand-green); background: var(--surface-mint); color: var(--brand-forest); }
 .admin-error { border-color: var(--status-danger); background: var(--surface-danger); color: var(--status-danger); }
@@ -1226,6 +1258,7 @@ function formatDate(value) {
 .feedback-record header strong, .trash-row strong { color: var(--text-primary); font-weight: 500; }
 .feedback-record header span, .trash-row span { color: var(--text-secondary); font-size: var(--text-small); }
 .feedback-record p { margin: var(--space-3) 0 0; color: var(--text-primary); line-height: var(--line-reading); white-space: pre-wrap; }
+.terms-acceptance-detail { display: block; margin-top: var(--space-2); color: var(--text-subtle); font-size: var(--text-caption); }
 .contact-request-record { padding: var(--space-4); border: 1px solid var(--border-subtle); background: var(--surface-paper); }
 .contact-request-record > header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); }
 .contact-request-record > header div { display: grid; gap: var(--space-1); }
@@ -1235,6 +1268,7 @@ function formatDate(value) {
 .contact-request-status.is-contacted { border-color: var(--brand-sage); background: var(--surface-mint); color: var(--brand-forest); }
 .contact-request-phone { min-height: 44px; display: inline-flex; align-items: center; color: var(--brand-forest); font-family: var(--font-mono); font-size: var(--text-body); }
 .contact-request-record p { margin: 0; color: var(--text-secondary); line-height: var(--line-reading); }
+.contact-request-message { white-space: pre-line; }
 .contact-request-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); }
 .trash-row { border-inline-start: 3px solid var(--border-strong); }
 .admin-offline { display: grid; max-width: 44rem; gap: var(--space-3); margin: var(--space-16) auto; padding: var(--space-8); border: 1px solid var(--border-subtle); background: var(--surface-paper); }
@@ -1247,13 +1281,13 @@ function formatDate(value) {
 .admin-quick-card:hover { border-color: var(--brand-sage); background: var(--surface-mint); transform: translateY(-2px); }
 .admin-quick-card:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 2px; }
 .quick-card-number { color: var(--brand-green); font-family: var(--font-mono); font-size: var(--text-caption); }
-.admin-quick-card strong { font-size: var(--text-card-title); font-weight: 500; }
+.admin-quick-card strong { font-size: var(--text-card-title); font-weight: var(--weight-semibold); }
 .admin-quick-card > small { color: var(--text-secondary); font-size: var(--text-small); line-height: var(--line-body); }
 .quick-card-meta { display: flex; width: 100%; justify-content: space-between; gap: var(--space-2); margin-top: auto; padding-top: var(--space-2); border-top: 1px solid var(--border-subtle); color: var(--brand-forest); font-size: var(--text-small); }
 .admin-overview-note { display: flex; gap: var(--space-3); padding: var(--space-3) var(--space-4); border-inline-start: 3px solid var(--brand-sage); background: var(--surface-ivory); color: var(--text-secondary); }
 .admin-overview-note p { margin: 0; font-size: var(--text-small); line-height: var(--line-body); }
 .admin-subsection-head { display: flex; align-items: end; justify-content: space-between; gap: var(--space-4); margin-bottom: var(--space-3); }
-.admin-subsection-head h3 { margin: var(--space-1) 0; color: var(--text-primary); font-size: var(--text-section-title); font-weight: 500; }
+.admin-subsection-head h3 { margin: var(--space-1) 0; color: var(--text-primary); font-size: var(--text-section-title); font-weight: var(--weight-semibold); }
 .admin-subsection-head p { max-width: 45rem; margin: 0; color: var(--text-secondary); font-size: var(--text-small); line-height: var(--line-body); }
 .admin-service-editor { display: grid; gap: var(--space-3); margin-top: var(--space-6); }
 .admin-pending-services { border: 1px solid var(--border-subtle); background: var(--surface-paper); }
@@ -1306,7 +1340,7 @@ function formatDate(value) {
 .admin-team-directory-actions .admin-icon-button { color: var(--brand-forest); }
 .admin-team-directory-actions .admin-icon-button:disabled { opacity: .42; cursor: not-allowed; }
 .admin-team-directory-group-actions { justify-content: flex-start; flex-wrap: wrap; margin-top: var(--space-2); }
-.admin-icon-button { flex: 0 0 44px; width: 44px; min-height: 44px; border: 1px solid var(--border-subtle); background: var(--surface-paper); color: var(--status-danger); font-size: var(--text-card-title); }
+.admin-icon-button { flex: 0 0 44px; width: 44px; min-height: 44px; display: inline-grid; place-items: center; border: 1px solid var(--border-subtle); background: var(--surface-paper); color: var(--status-danger); font-size: var(--text-card-title); }
 .admin-icon-button:hover { background: var(--surface-danger); }
 .admin-remove-group { min-height: 44px; justify-self: start; padding-inline: var(--space-2); border: 0; background: transparent; color: var(--status-danger); font: inherit; font-size: var(--text-small); cursor: pointer; }
 .admin-remove-group:hover { text-decoration: underline; }

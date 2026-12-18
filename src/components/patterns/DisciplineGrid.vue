@@ -29,7 +29,7 @@ function disciplineHref(item) {
     <a v-for="item in items" :key="item.id" :href="disciplineHref(item)" class="discipline-card" :aria-label="locale === 'en' ? `Explore ${englishDiscipline[item.id]?.[0] || item.english} services` : `شناخت خدمات ${item.title}`">
       <span class="discipline-number" dir="ltr">{{ localizeDigits(item.number, locale) }}</span><span class="discipline-rule"></span>
       <h3 :lang="locale === 'en' && !englishDiscipline[item.id] ? 'fa' : undefined" dir="auto">{{ localizeDigits(locale === 'en' ? englishDiscipline[item.id]?.[0] || item.title : item.title, locale) }}</h3><small dir="ltr">{{ item.english }}</small><p :lang="locale === 'en' && !englishDiscipline[item.id] ? 'fa' : undefined" dir="auto">{{ localizeDigits(locale === 'en' ? englishDiscipline[item.id]?.[1] || item.description : item.description, locale) }}</p>
-      <span class="card-arrow" aria-hidden="true">↗</span>
+      <span class="card-arrow" aria-hidden="true"><SiteIcon name="arrow-up-right" /></span>
     </a>
   </div>
 </template>

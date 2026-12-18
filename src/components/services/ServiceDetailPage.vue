@@ -1,5 +1,5 @@
 <script setup>
-import { computed } from 'vue'
+import { computed, onUnmounted, ref, watch } from 'vue'
 import { describeService } from '../../service-details.js'
 import { serviceDescriptionsEn, serviceGroupsEn, serviceNamesEn } from '../../i18n/services-en.js'
 import { localizeDigits, numberLocale } from '../../i18n/numbers.js'
@@ -15,6 +15,14 @@ const props = defineProps({
 })
 
 const isEnglish = computed(() => props.locale === 'en')
+const evidenceLoadingSlow = ref(false)
+let evidenceLoadingTimer = null
+watch(() => props.evidenceLoading, (loading) => {
+  clearTimeout(evidenceLoadingTimer)
+  evidenceLoadingSlow.value = false
+  if (loading) evidenceLoadingTimer = setTimeout(() => { evidenceLoadingSlow.value = true }, 200)
+}, { immediate: true })
+onUnmounted(() => clearTimeout(evidenceLoadingTimer))
 const displayTitle = computed(() => localizeDigits(isEnglish.value ? serviceNamesEn[props.title] || props.title : props.title, props.locale))
 const displayGroup = computed(() => localizeDigits(isEnglish.value ? serviceGroupsEn[props.group.id]?.title || props.group.title : props.group.title, props.locale))
 const description = computed(() => localizeDigits(isEnglish.value ? serviceDescriptionsEn[props.title] || '' : describeService(props.title), props.locale))
@@ -70,14 +78,14 @@ function briefReportSummary(value) {
 <template>
   <div class="service-detail-page" :lang="isEnglish ? 'en' : 'fa'" :dir="isEnglish ? 'ltr' : 'rtl'">
     <div class="page-container service-detail-shell">
-      <a class="service-detail-back" :href="backHref"><span aria-hidden="true">{{ isEnglish ? '←' : '→' }}</span> {{ isEnglish ? 'Back to' : 'بازگشت به' }} {{ displayGroup }}</a>
+      <a class="service-detail-back" :href="backHref"><SiteIcon :name="isEnglish ? 'arrow-left' : 'arrow-right'" /> {{ isEnglish ? 'Back to' : 'بازگشت به' }} {{ displayGroup }}</a>
       <header class="service-detail-heading">
         <div>
           <div class="eyebrow">{{ displayGroup }} <span class="en-label" dir="ltr">/ SERVICE {{ displayGroupNumber }}</span></div>
           <h1 :lang="isEnglish && !serviceNamesEn[title] ? 'fa' : undefined" dir="auto">{{ displayTitle }}</h1>
           <p v-if="description">{{ description }}</p><p v-else lang="en">An English description for this service is not available yet.</p>
         </div>
-        <div class="service-detail-actions"><a class="button button-outline" :href="buildingHref">{{ isEnglish ? 'Explore this service on the building' : 'جای این خدمت روی ساختمان' }} <span aria-hidden="true">↗</span></a><a class="button button-dark" :href="contactHref">{{ isEnglish ? 'Discuss this service' : 'گفت‌وگو دربارهٔ این خدمت' }} <span aria-hidden="true">↗</span></a></div>
+        <div class="service-detail-actions"><a class="button button-outline" :href="buildingHref">{{ isEnglish ? 'Explore this service on the building' : 'جای این خدمت روی ساختمان' }} <span aria-hidden="true"><SiteIcon name="arrow-up-right" /></span></a><a class="button button-dark" :href="contactHref">{{ isEnglish ? 'Discuss this service' : 'گفت‌وگو دربارهٔ این خدمت' }} <span aria-hidden="true"><SiteIcon name="arrow-up-right" /></span></a></div>
       </header>
 
       <section class="service-detail-note" :aria-label="isEnglish ? 'Scope of work' : 'دامنهٔ همکاری'">
@@ -91,7 +99,11 @@ function briefReportSummary(value) {
           <div><span class="eyebrow">{{ isEnglish ? 'PROJECT & FIELD RECORDS' : 'آرشیو پروژه و گزارش کارگاهی / PROJECT & FIELD RECORDS' }}</span><h2 id="service-evidence-title">{{ isEnglish ? (evidence.length ? 'Related project examples' : 'Explore this service') : (evidence.length ? 'نمونه‌های مستند مرتبط' : 'آشنایی با این خدمت') }}</h2></div>
           <p>{{ isEnglish ? (evidence.length ? 'Examples are linked to explicit archive records or images selected by the company from a documented project.' : 'A visual guide to the service appears below. Verified project records are shown only when the archive supports the link.') : (evidence.length ? 'نمونه‌ها به گزارش‌های صریح یا تصویرهای انتخاب‌شده از یک پروژهٔ ثبت‌شده پیوند دارند.' : 'راهنمای تصویری این خدمت را ببین؛ سابقهٔ پروژه فقط زمانی نمایش داده می‌شود که در آرشیو قابل‌اتصال باشد.') }}</p>
         </div>
-        <p v-if="evidenceLoading" class="service-evidence-status" role="status">{{ isEnglish ? 'Loading project and field-report records…' : 'در حال بارگذاری سوابق پروژه و گزارش‌های کارگاهی…' }}</p>
+        <p v-if="evidenceLoading && !evidenceLoadingSlow" class="service-evidence-status" role="status">{{ isEnglish ? 'Loading project and field-report records…' : 'در حال بارگذاری سوابق پروژه و گزارش‌های کارگاهی…' }}</p>
+        <div v-else-if="evidenceLoading" class="service-evidence-skeleton" role="status" aria-busy="true" :aria-label="isEnglish ? 'Loading project examples…' : 'در حال بارگذاری نمونه‌های پروژه…'">
+          <span class="sr-only">{{ isEnglish ? 'Loading project examples…' : 'در حال بارگذاری نمونه‌های پروژه…' }}</span>
+          <div aria-hidden="true"><i v-for="item in 3" :key="item"></i></div>
+        </div>
         <p v-else-if="evidenceError" class="service-evidence-status" role="alert">{{ isEnglish ? 'The archive could not be loaded. Reload this page to try again.' : 'بارگذاری آرشیو انجام نشد. صفحه را دوباره بارگذاری کنید و دوباره تلاش کنید.' }}</p>
         <div v-else-if="evidence.length" class="service-evidence-grid">
           <a v-for="(item, index) in evidence" :key="`${item.projectId}:${item.date}:${item.image}`" class="service-evidence-card" :href="projectHref(item.projectId)">
@@ -102,7 +114,7 @@ function briefReportSummary(value) {
               <p v-else-if="item.sourceKind === 'previous-site'" class="service-evidence-summary" :lang="isEnglish ? 'en' : 'fa'" :dir="isEnglish ? 'ltr' : 'rtl'">{{ localizeDigits(isEnglish ? 'Recorded service: supervision and construction' : `نوع خدمت ثبت‌شده: ${item.recordedService}`, locale) }}</p>
               <p v-else-if="briefReportSummary(item.summary)" class="service-evidence-summary" lang="fa" dir="rtl">{{ briefReportSummary(item.summary) }}</p>
               <small v-if="item.date">{{ formatDate(item.date) }}</small>
-              <strong class="service-evidence-link">{{ isEnglish ? 'View project' : 'مشاهدهٔ پروژه' }} <span aria-hidden="true">↗</span></strong>
+              <strong class="service-evidence-link">{{ isEnglish ? 'View project' : 'مشاهدهٔ پروژه' }} <span aria-hidden="true"><SiteIcon name="arrow-up-right" /></span></strong>
             </div>
           </a>
         </div>
@@ -114,7 +126,7 @@ function briefReportSummary(value) {
               <h3>{{ isEnglish ? 'No project image is explicitly linked to this service yet.' : 'هنوز تصویر پروژه‌ای با مدرک صریح برای این خدمت ثبت نشده است.' }}</h3>
               <p>{{ isEnglish ? 'The public archive does not identify this service on a project record or report. The schematic above is illustrative, not evidence of completed work; unrelated images are not attributed here.' : 'در آرشیو عمومی، این خدمت به‌طور مشخص در رکورد پروژه یا گزارش ثبت نشده است. تصویر شماتیک بالا صرفاً مفهومی است و مستند اجرای کار نیست؛ به همین دلیل تصویر نامرتبطی به این خدمت نسبت داده نمی‌شود.' }}</p>
             </div>
-            <a class="button button-outline" :href="projectsHref">{{ isEnglish ? 'Browse company projects' : 'مرور پروژه‌های شرکت' }} <span aria-hidden="true">↗</span></a>
+            <a class="button button-outline" :href="projectsHref">{{ isEnglish ? 'Browse company projects' : 'مرور پروژه‌های شرکت' }} <span aria-hidden="true"><SiteIcon name="arrow-up-right" /></span></a>
           </aside>
         </div>
       </section>
@@ -127,7 +139,7 @@ function briefReportSummary(value) {
 .service-detail-back { min-height: 44px; display: inline-flex; align-items: center; gap: var(--space-2); color: var(--brand-green); font-size: var(--text-small); }
 .service-detail-back span { font-size: 18px; }
 .service-detail-heading { display: flex; align-items: end; justify-content: space-between; gap: var(--space-8); padding-block: var(--space-8) var(--space-12); border-bottom: 1px solid var(--border-subtle); }
-.service-detail-heading h1 { margin: var(--space-3) 0; color: var(--brand-forest); font-size: clamp(2rem, 4vw, 3.4rem); font-weight: 500; line-height: 1.5; }
+.service-detail-heading h1 { margin: var(--space-3) 0; color: var(--brand-forest); font-size: clamp(2rem, 4vw, 3.4rem); font-weight: var(--weight-bold); line-height: 1.5; }
 .service-detail-heading p { max-width: 660px; margin: 0; color: var(--text-secondary); font-size: var(--text-lead); line-height: var(--line-reading); }
 .service-detail-heading .button { flex: 0 0 auto; }
 .service-detail-actions { display: flex; flex-direction: column; align-items: stretch; gap: var(--space-3); flex-shrink: 0; }
@@ -139,7 +151,7 @@ function briefReportSummary(value) {
 .service-evidence { padding-top: var(--space-12); }
 .service-evidence-status { margin: 0; padding: var(--space-4); border-inline-start: 2px solid var(--brand-green); background: var(--surface-soft); color: var(--text-secondary); font-size: var(--text-small); }
 .service-evidence-heading { display: flex; align-items: end; justify-content: space-between; gap: var(--space-6); margin-bottom: var(--space-4); }
-.service-evidence-heading h2 { margin: var(--space-2) 0 0; color: var(--brand-forest); font-size: var(--text-section-title); font-weight: 500; }
+.service-evidence-heading h2 { margin: var(--space-2) 0 0; color: var(--brand-forest); font-size: var(--text-section-title); font-weight: var(--weight-semibold); }
 .service-evidence-heading > p { max-width: 430px; margin: 0; color: var(--text-subtle); font-size: var(--text-small); }
 .service-evidence-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-3); }
 .service-evidence-card { min-width: 0; border: 1px solid var(--border-subtle); background: var(--surface-paper); color: inherit; text-decoration: none; transition: border-color var(--duration-fast), transform var(--duration-fast); }
@@ -153,9 +165,14 @@ function briefReportSummary(value) {
 .service-evidence-link { display: flex; align-items: center; justify-content: space-between; margin-top: var(--space-2); color: var(--brand-green); font-size: var(--text-caption); font-weight: 600; }
 .service-evidence-fallback { display: grid; gap: var(--space-4); }
 .service-evidence-empty { display: flex; align-items: center; justify-content: space-between; gap: var(--space-6); margin: 0; padding: var(--space-6); border: 1px solid var(--border-subtle); background: var(--surface-ivory); color: var(--text-secondary); }
-.service-evidence-empty h3 { margin: var(--space-2) 0; color: var(--brand-forest); font-size: var(--text-card-title); font-weight: 500; }
+.service-evidence-empty h3 { margin: var(--space-2) 0; color: var(--brand-forest); font-size: var(--text-card-title); font-weight: var(--weight-semibold); }
 .service-evidence-empty p { max-width: 52rem; margin: 0; font-size: var(--text-small); line-height: var(--line-reading); }
 .service-evidence-empty .button { flex: 0 0 auto; }
+.service-evidence-skeleton > div { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.service-evidence-skeleton i { display: block; min-height: 220px; background: linear-gradient(100deg, var(--surface-sage-soft) 20%, var(--surface-paper) 38%, var(--surface-sage-soft) 58%); background-size: 220% 100%; animation: service-skeleton-shimmer 1.6s ease-in-out infinite; }
+@keyframes service-skeleton-shimmer { to { background-position-x: -220%; } }
+@media (max-width: 640px) { .service-evidence-skeleton > div { grid-template-columns: 1fr; } .service-evidence-skeleton i { min-height: 160px; } }
+@media (prefers-reduced-motion: reduce) { .service-evidence-skeleton i { animation: none; background: var(--surface-sage-soft); } }
 @media (max-width: 850px) {
   .service-detail-heading { align-items: flex-start; flex-direction: column; }
   .service-evidence-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }

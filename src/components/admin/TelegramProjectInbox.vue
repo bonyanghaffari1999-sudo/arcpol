@@ -1,4 +1,7 @@
 <script setup>
+import AdminSectionHeader from './AdminSectionHeader.vue'
+import AdminEmptyState from './AdminEmptyState.vue'
+
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 
 const props = defineProps({
@@ -75,17 +78,11 @@ onUnmounted(() => window.clearInterval(refreshTimer))
 
 <template>
   <section class="telegram-inbox" aria-labelledby="telegram-inbox-title">
-    <header class="telegram-inbox-head">
-      <div>
-        <span class="admin-eyebrow">گزارش‌های ورودی</span>
-        <h2 id="telegram-inbox-title">صندوق پروژه‌های تلگرام</h2>
-        <p>پیام‌ها و عکس‌های گروه اینجا خصوصی می‌مانند. هر مورد را به‌دلخواه به پیش‌نویس پروژه‌ها اضافه کنید؛ صندوق هر ۳۰ ثانیه تازه می‌شود.</p>
-      </div>
-      <div class="telegram-inbox-actions">
-        <span class="telegram-pending-count">{{ pendingCount.toLocaleString('fa-IR') }} موردِ بررسی‌نشده</span>
-        <button class="admin-button admin-button-secondary" type="button" :disabled="loading" @click="loadInbox">{{ loading ? 'در حال تازه‌سازی…' : 'تازه‌سازی صندوق' }}</button>
-      </div>
-    </header>
+    <AdminSectionHeader title="صندوق پروژه‌های تلگرام" eyebrow="گزارش‌های ورودی" icon="i-lucide-inbox"
+      description="پیام‌ها و عکس‌های گروه خصوصی می‌مانند. هر مورد را به پیش‌نویس پروژه اضافه کنید. صندوق هر ۳۰ ثانیه تازه می‌شود.">
+      <template #actions><UBadge color="neutral" variant="subtle">{{ pendingCount.toLocaleString('fa-IR') }} مورد بررسی‌نشده</UBadge>
+        <UButton color="neutral" variant="outline" icon="i-lucide-refresh-cw" :loading="loading" @click="loadInbox">تازه‌سازی صندوق</UButton></template>
+    </AdminSectionHeader>
 
     <div class="telegram-inbox-filter" role="group" aria-label="فیلتر صندوق تلگرام">
       <button type="button" :aria-pressed="pendingOnly" @click="pendingOnly = true">در انتظار بررسی</button>
@@ -95,7 +92,7 @@ onUnmounted(() => window.clearInterval(refreshTimer))
     <p v-if="error" class="admin-error" role="alert">{{ error }}</p>
     <p v-if="success" class="admin-notice" role="status">{{ success }}</p>
     <p v-if="loading && !items.length" class="admin-empty-note" role="status">در حال خواندن گزارش‌های گروه…</p>
-    <p v-else-if="!visibleItems.length" class="telegram-empty" role="status">{{ pendingOnly ? 'گزارش بررسی‌نشده‌ای در صندوق نیست.' : 'هنوز گزارشی در صندوق ثبت نشده است.' }}</p>
+    <AdminEmptyState v-else-if="!visibleItems.length" :title="pendingOnly ? 'گزارش بررسی‌نشده‌ای نیست' : 'هنوز گزارشی ثبت نشده است'" icon="i-lucide-inbox" />
 
     <div v-else class="telegram-inbox-list">
       <article v-for="item in visibleItems" :key="item.recordKey" class="telegram-inbox-card">
@@ -134,7 +131,7 @@ onUnmounted(() => window.clearInterval(refreshTimer))
 .telegram-inbox { grid-column: 2 / -1; min-width: 0; padding: var(--space-6); display: grid; gap: var(--space-4); align-content: start; }
 .telegram-inbox-head, .telegram-card-head, .telegram-card-footer, .telegram-inbox-actions { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
 .telegram-inbox-head { align-items: end; padding-bottom: var(--space-4); border-bottom: 1px solid var(--border-subtle); }
-.telegram-inbox-head h2 { margin: var(--space-1) 0; color: var(--text-primary); font-size: var(--text-section-title); font-weight: 500; }
+.telegram-inbox-head h2 { margin: var(--space-1) 0; color: var(--text-primary); font-size: var(--text-section-title); font-weight: var(--weight-semibold); }
 .telegram-inbox-head p { max-width: 42rem; margin: 0; color: var(--text-secondary); font-size: var(--text-small); line-height: var(--line-body); }
 .telegram-inbox-actions { flex-wrap: wrap; justify-content: end; }
 .telegram-pending-count, .telegram-source-label, .telegram-review-label, .telegram-linked-label { color: var(--text-secondary); font-size: var(--text-caption); }

@@ -154,11 +154,11 @@ function serviceHref(item) {
           <div class="eyebrow" id="additional-services-title">{{ isEnglish ? 'ADDITIONAL SERVICES' : 'خدمات تکمیلی / COMPLEMENTARY SERVICES' }}</div>
           <p>{{ isEnglish ? 'Other building project services' : 'خدمات دیگر مرتبط با پروژهٔ ساختمانی' }}</p>
         </div>
-        <div class="service-chips service-chips-large"><a v-for="item in filteredAdditionalServices" :key="item" :href="serviceHref(item)"><span :lang="isEnglish && !serviceNamesEn[item] ? 'fa' : undefined" dir="auto">{{ serviceLabel(item) }}</span> <b aria-hidden="true">↗</b></a></div>
+        <div class="service-chips service-chips-large"><a v-for="item in filteredAdditionalServices" :key="item" :href="serviceHref(item)"><span :lang="isEnglish && !serviceNamesEn[item] ? 'fa' : undefined" dir="auto">{{ serviceLabel(item) }}</span> <b aria-hidden="true"><SiteIcon name="arrow-up-right" /></b></a></div>
       </section>
 
       <div v-if="!resultCount" class="service-empty-state">
-        <span aria-hidden="true">⌕</span>
+        <span aria-hidden="true"><SiteIcon name="search" /></span>
         <h2>{{ isEnglish ? 'No services found.' : 'خدمتی با این عبارت پیدا نشد.' }}</h2>
         <p>{{ isEnglish ? 'Try another search or clear the filters.' : 'عبارت کوتاه‌تری را امتحان کن یا فهرست را پاک کن تا همهٔ دسته‌ها دیده شوند.' }}</p>
         <button class="button button-outline" type="button" @click="clearSearch">{{ isEnglish ? 'Show all services' : 'نمایش همهٔ خدمات' }}</button>

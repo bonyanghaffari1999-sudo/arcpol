@@ -41,7 +41,7 @@ defineProps({ locale: { type: String, default: 'fa' } })
       <Eyebrow>{{ locale === 'en' ? 'OUR APPROACH' : 'رویکرد ما / APPROACH' }}</Eyebrow>
       <h2 id="home-approach-title"><template v-if="locale === 'en'">From drawings<br><em>to the site.</em></template><template v-else>از نقشه،<br><em>تا کارگاه.</em></template></h2>
       <p>{{ locale === 'en' ? 'Technical documents and real site images are presented together to make the engineering scope clear.' : 'مدارک فنی و تصویرهای واقعی کارگاهی کنار هم قرار می‌گیرند تا دامنهٔ خدمات مهندسی روشن باشد.' }}</p>
-      <a class="text-link" href="/services">{{ locale === 'en' ? 'Explore engineering services' : 'مرور خدمات مهندسی' }} <span aria-hidden="true">{{ locale === 'en' ? '→' : '←' }}</span></a>
+      <a class="text-link" href="/services">{{ locale === 'en' ? 'Explore engineering services' : 'مرور خدمات مهندسی' }} <span aria-hidden="true"><SiteIcon :name="locale === 'en' ? 'arrow-right' : 'arrow-left'" /></span></a>
     </div>
   </section>
 </template>

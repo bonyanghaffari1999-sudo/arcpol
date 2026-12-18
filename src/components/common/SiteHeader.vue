@@ -38,7 +38,7 @@ const englishNavigation = { home: 'Home', services: 'Services', building: 'Build
         </button>
         <nav id="site-main-navigation" class="main-nav" :class="{ 'is-open': menuOpen }" :aria-label="locale === 'en' ? 'Main navigation' : 'فهرست اصلی'">
           <a v-for="item in navigation" :key="item.key" :href="`#${item.path}`" :class="{ active: currentPage === item.key }" @click="$emit('close-menu')">{{ locale === 'en' ? englishNavigation[item.key] || item.label : item.label }}</a>
-          <a class="nav-contact" href="/contact" @click="$emit('close-menu')">{{ locale === 'en' ? 'Contact us' : 'درخواست همکاری' }} <span aria-hidden="true">↗</span></a>
+          <a class="nav-contact" href="/contact" @click="$emit('close-menu')">{{ locale === 'en' ? 'Contact us' : 'درخواست همکاری' }} <span aria-hidden="true"><SiteIcon name="arrow-up-right" /></span></a>
         </nav>
       </div>
     </header>

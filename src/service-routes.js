@@ -1,4 +1,4 @@
-export const canonicalOrigin = 'https://arcpol.com'
+export const canonicalOrigin = import.meta.env?.VITE_SITE_ORIGIN || 'https://arcpol.com'
 
 const letterMap = {
   آ: 'a', ا: 'a', ب: 'b', پ: 'p', ت: 't', ث: 's', ج: 'j', چ: 'ch', ح: 'h', خ: 'kh',

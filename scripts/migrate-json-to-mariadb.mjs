@@ -129,34 +129,37 @@ async function main() {
     throw new Error('A required content or submission file is invalid. No data was changed.')
   }
 
-  await store.ping()
-  await store.initializeSchema()
-  const result = await store.importInitialData({
-    migrationId,
-    documents: {
-      'site-data': siteData,
-      'article-details': articleDetails,
-      'telegram-projects': telegramProjects,
-      'telegram-reports': telegramReports,
-      'admin-overrides': adminOverrides,
-      'telegram-sync-meta': telegramSyncMeta,
-      'telegram-live-inbox': telegramInbox,
-      'telegram-draft-links': telegramDraftLinks,
-      'telegram-reviewed': telegramReviewed,
-      'telegram-publication-state': telegramPublicationState,
-    },
-    feedback,
-    contactRequests,
-    mediaAssets,
-  })
+  try {
+    await store.ping()
+    await store.initializeSchema()
+    const result = await store.importInitialData({
+      migrationId,
+      documents: {
+        'site-data': siteData,
+        'article-details': articleDetails,
+        'telegram-projects': telegramProjects,
+        'telegram-reports': telegramReports,
+        'admin-overrides': adminOverrides,
+        'telegram-sync-meta': telegramSyncMeta,
+        'telegram-live-inbox': telegramInbox,
+        'telegram-draft-links': telegramDraftLinks,
+        'telegram-reviewed': telegramReviewed,
+        'telegram-publication-state': telegramPublicationState,
+      },
+      feedback,
+      contactRequests,
+      mediaAssets,
+    })
 
-  if (!result.applied) {
-    process.stdout.write(`Migration ${migrationId} was already applied; the database was left unchanged.\n`)
-  } else {
-    process.stdout.write(`Initial MariaDB import completed: ${JSON.stringify(result.summary)}\n`)
-    process.stdout.write('Photo files remain in their existing storage folders; only paths and metadata were imported.\n')
+    if (!result.applied) {
+      process.stdout.write(`Migration ${migrationId} was already applied; the database was left unchanged.\n`)
+    } else {
+      process.stdout.write(`Initial MariaDB import completed: ${JSON.stringify(result.summary)}\n`)
+      process.stdout.write('Photo files remain in their existing storage folders; only paths and metadata were imported.\n')
+    }
+  } finally {
+    await store.close()
   }
-  await store.close()
 }
 
 main().catch((error) => {

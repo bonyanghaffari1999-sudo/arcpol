@@ -1,4 +1,6 @@
 <script setup>
+import AdminSectionHeader from './AdminSectionHeader.vue'
+
 import { computed, nextTick, onMounted, ref } from 'vue'
 
 const props = defineProps({
@@ -18,6 +20,7 @@ const query = ref('')
 const category = ref('all')
 const page = ref(1)
 const pageSize = 36
+const defaultFeaturedProjectIds = [50, 40, 36, 19, 15, 35]
 const selectedSlot = ref('aboutImage')
 const teamPhotoSlots = computed(() => props.teamDirectory.flatMap((group) => (group.members || [])
   .filter((member) => member.photoKey)
@@ -81,7 +84,7 @@ async function focusLibrary(slot) {
 }
 
 function updateFeatured(index, value) {
-  const next = [...(props.media.featuredProjectIds || [68, 70, 50])]
+  const next = [...(props.media.featuredProjectIds || defaultFeaturedProjectIds)]
   next[index] = value === '' ? null : Number(value)
   updateMedia('featuredProjectIds', next)
 }
@@ -222,10 +225,11 @@ onMounted(loadMedia)
 
 <template>
   <section class="media-library">
-    <div class="media-head">
-      <div><span class="admin-eyebrow">کتابخانهٔ رسانه</span><h2>تصاویر سایت و مجموعه</h2><p>عکس‌های پروژه و مقاله را در ویرایشگر همان مورد تغییر دهید. اینجا تصاویر سراسری و عکس‌های خصوصی پرسنل را مدیریت کنید.</p></div>
-      <div class="media-actions"><button class="media-button media-button-secondary" type="button" :disabled="loading || busy" @click="loadMedia">تازه‌سازی فهرست</button><button class="media-button media-button-primary" type="button" :disabled="busy" @click="emit('save')">ذخیرهٔ تنظیمات سایت</button></div>
-    </div>
+    <AdminSectionHeader title="تصاویر سایت و مجموعه" eyebrow="کتابخانهٔ رسانه" icon="i-lucide-images"
+      description="تصاویر سراسری و عکس‌های خصوصی پرسنل را مدیریت کنید. عکس‌های پروژه و مقاله در ویرایشگر همان مورد تغییر می‌کنند.">
+      <template #actions><UButton color="neutral" variant="outline" icon="i-lucide-refresh-cw" :loading="loading" :disabled="busy" @click="loadMedia">تازه‌سازی</UButton>
+        <UButton icon="i-lucide-save" :disabled="busy" @click="emit('save')">ذخیرهٔ تنظیمات سایت</UButton></template>
+    </AdminSectionHeader>
 
     <p v-if="error" class="media-message media-error" role="alert">{{ error }}</p>
     <p v-if="notice" class="media-message media-notice" role="status">{{ notice }}</p>
@@ -235,7 +239,7 @@ onMounted(loadMedia)
       <div class="media-slot-grid">
         <article v-for="slot in slots" :key="slot.key" class="media-slot">
           <div class="media-slot-preview">
-            <img v-if="media[slot.key]" :src="media[slot.key]" :alt="slot.label">
+            <img v-if="media[slot.key]" :src="media[slot.key]" :alt="slot.label" loading="lazy" decoding="async">
             <span v-else>نشان پیش‌فرض</span>
           </div>
           <div class="media-slot-copy"><strong>{{ slot.label }}</strong><small>{{ slot.description }}</small><code dir="ltr">{{ media[slot.key] || 'بدون تصویر' }}</code></div>
@@ -253,10 +257,10 @@ onMounted(loadMedia)
         <input :value="media.heroImageCaption || ''" maxlength="100" @input="updateMedia('heroImageCaption', $event.target.value)">
       </label>
 
-      <div class="media-section-title project-selection-title"><div><h3>پروژه‌های منتخب صفحهٔ اصلی</h3><p>پروژه‌هایی را برای بخش منتخب صفحهٔ اول برگزینید.</p></div></div>
+      <div class="media-section-title project-selection-title"><div><h3>اسلایدهای پروژه در صفحهٔ اصلی</h3><p>تا شش پروژه با عکس نمای واضح برای نمایش در اسلایدر و فهرست صفحهٔ اول انتخاب کنید.</p></div></div>
       <div class="media-project-selectors">
-        <label v-for="index in 3" :key="index" class="media-field">پروژهٔ منتخب {{ index }}
-          <select :value="(media.featuredProjectIds || [68, 70, 50])[index - 1] || ''" @change="updateFeatured(index - 1, $event.target.value)">
+        <label v-for="index in 6" :key="index" class="media-field">پروژهٔ اسلاید {{ index }}
+          <select :value="(media.featuredProjectIds || defaultFeaturedProjectIds)[index - 1] || ''" @change="updateFeatured(index - 1, $event.target.value)">
             <option value="">بدون انتخاب</option>
             <option v-for="project in projectOptions" :key="project.id" :value="project.id">{{ project.code || `رکورد داخلی ${project.id}` }} · {{ project.usage || 'پروژه' }}</option>
           </select>
@@ -312,7 +316,7 @@ onMounted(loadMedia)
 <style scoped>
 .media-library { grid-column: 2 / -1; min-width: 0; display: grid; align-content: start; gap: var(--space-6); padding: var(--space-6); }
 .media-head, .media-section-title, .media-actions { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); }
-.media-head h2, .media-section-title h3 { margin: var(--space-1) 0; color: var(--text-primary); font-size: var(--text-section-title); font-weight: 500; }
+.media-head h2, .media-section-title h3 { margin: var(--space-1) 0; color: var(--text-primary); font-size: var(--text-section-title); font-weight: var(--weight-semibold); }
 .media-head p, .media-section-title p { max-width: 52rem; margin: var(--space-2) 0 0; color: var(--text-secondary); font-size: var(--text-small); line-height: var(--line-body); }
 .media-actions { flex-shrink: 0; }
 .media-button { display: inline-flex; min-height: 44px; align-items: center; justify-content: center; padding: var(--space-2) var(--space-3); border: 1px solid var(--border-strong); border-radius: var(--radius-control); background: var(--surface-paper); color: var(--text-primary); font: inherit; font-size: var(--text-caption); text-align: center; cursor: pointer; }

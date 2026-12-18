@@ -62,7 +62,7 @@ defineExpose({ open })
   <dialog ref="dialog" class="building-service-dialog" :lang="isEnglish ? 'en' : 'fa'" :dir="isEnglish ? 'ltr' : 'rtl'" aria-labelledby="building-finder-title" @close="closed" @keydown.esc.stop.prevent="dialog.close()" @click="($event) => { if ($event.target === dialog) dialog.close() }">
     <header class="building-finder-heading">
       <div><h2 id="building-finder-title">{{ isEnglish ? 'Where does your service fit in the building?' : 'خدمت شما، کجای ساختمان است؟' }}</h2><p>{{ formatNumber(catalog.length, locale) }} {{ isEnglish ? 'services, from design through construction and project support.' : 'خدمت؛ یک مسیر از طراحی تا ساخت و همراهی پروژه.' }}</p></div>
-      <button type="button" class="building-finder-close" :aria-label="isEnglish ? 'Close the service list' : 'بستن فهرست خدمات'" @click="dialog.close()">×</button>
+      <button type="button" class="building-finder-close" :aria-label="isEnglish ? 'Close the service list' : 'بستن فهرست خدمات'" @click="dialog.close()"><SiteIcon name="close" /></button>
     </header>
     <div class="building-finder-filters">
       <label><span>{{ isEnglish ? 'Search services' : 'جست‌وجوی خدمت' }}</span><input ref="searchInput" v-model="query" type="search" :placeholder="isEnglish ? 'For example: soil testing, supervision, lifts…' : 'مثلاً آزمایش خاک، نظارت، آسانسور…'" autocomplete="off"></label>
@@ -72,7 +72,7 @@ defineExpose({ open })
     <div class="building-finder-results">
       <section v-for="group in groups" :key="group.id" :aria-labelledby="`building-finder-${group.id}`">
         <h3 :id="`building-finder-${group.id}`">{{ group.label }}</h3>
-        <ul><li v-for="service in group.services" :key="service.name"><button type="button" :aria-label="isEnglish ? `Show ${serviceLabel(service)} on the building` : `نمایش ${serviceLabel(service)} روی ساختمان`" @click="select(service)"><span :lang="serviceLanguage(service)" dir="auto">{{ serviceLabel(service) }}<small>{{ locations(service) }}</small></span><span aria-hidden="true">↗</span></button></li></ul>
+        <ul><li v-for="service in group.services" :key="service.name"><button type="button" :aria-label="isEnglish ? `Show ${serviceLabel(service)} on the building` : `نمایش ${serviceLabel(service)} روی ساختمان`" @click="select(service)"><span :lang="serviceLanguage(service)" dir="auto">{{ serviceLabel(service) }}<small>{{ locations(service) }}</small></span><span aria-hidden="true"><SiteIcon name="arrow-up-right" /></span></button></li></ul>
       </section>
       <div v-if="!resultCount" class="building-finder-empty"><p>{{ isEnglish ? 'No services match this search and group.' : 'خدمتی با این عبارت و گروه پیدا نشد.' }}</p><button type="button" @click="query = ''; category = 'all'">{{ isEnglish ? 'Show all services' : 'نمایش همهٔ خدمات' }}</button></div>
     </div>
@@ -84,7 +84,7 @@ defineExpose({ open })
 .building-service-dialog { position: fixed; inset: 0; width: min(850px, calc(100vw - var(--space-8))); max-height: min(85svh, 900px); margin: auto; padding: 0; border: 1px solid var(--border-strong); color: var(--text-primary); background: var(--surface-paper); box-shadow: var(--shadow-overlay); overflow: auto; }
 .building-service-dialog::backdrop { background: color-mix(in srgb, var(--brand-forest-deep) 60%, transparent); }
 .building-finder-heading { display: flex; justify-content: space-between; align-items: start; gap: var(--space-4); padding: var(--space-6); }
-.building-finder-heading h2 { margin: 0; color: var(--brand-forest); font-size: var(--text-section-title); font-weight: 500; }
+.building-finder-heading h2 { margin: 0; color: var(--brand-forest); font-size: var(--text-section-title); font-weight: var(--weight-semibold); }
 .building-finder-heading p, .building-finder-count { margin: var(--space-2) 0 0; color: var(--text-secondary); font-size: var(--text-small); line-height: var(--line-body); }
 .building-service-dialog button { min-height: 44px; color: var(--brand-forest); background: transparent; font: inherit; cursor: pointer; }
 .building-finder-close { flex-shrink: 0; width: 44px; border: 1px solid var(--border-subtle); font-size: var(--text-record-title) !important; }
@@ -93,7 +93,7 @@ defineExpose({ open })
 .building-finder-filters input, .building-finder-filters select { width: 100%; min-width: 0; min-height: 48px; padding: var(--space-2) var(--space-3); border: 1px solid var(--border-strong); border-radius: 0; background: var(--surface-paper); color: var(--text-primary); font: inherit; }
 .building-finder-count { padding: var(--space-3) var(--space-6); }
 .building-finder-results { padding: 0 var(--space-6) var(--space-6); }
-.building-finder-results h3 { margin: var(--space-6) 0 var(--space-2); color: var(--brand-green); font-size: var(--text-body); font-weight: 500; }
+.building-finder-results h3 { margin: var(--space-6) 0 var(--space-2); color: var(--brand-green); font-size: var(--text-body); font-weight: var(--weight-semibold); }
 .building-finder-results ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); list-style: none; margin: 0; padding: 0; gap: 0 var(--space-6); }
 .building-finder-results li { min-width: 0; border-bottom: 1px solid var(--border-subtle); }
 .building-finder-results li button { display: flex; width: 100%; justify-content: space-between; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-2); border: 0; text-align: start; font-size: var(--text-small); line-height: var(--line-body); }
