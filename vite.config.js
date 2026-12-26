@@ -7,6 +7,7 @@ import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import ui from '@nuxt/ui/vite'
 import { localAdminApi } from './scripts/local-admin-api.mjs'
+import { forgingEstimatePlugin } from './scripts/forging-estimator-api.mjs'
 
 const projectRoot = path.dirname(fileURLToPath(import.meta.url))
 const telegramExportDirectory = process.env.TELEGRAM_EXPORT_DIR || path.resolve(projectRoot, '..', 'Telegram Desktop', 'ChatExport_2026-10-24')
@@ -66,7 +67,7 @@ function watchTelegramExport() {
 }
 
 export default defineConfig(({ isPreview }) => ({
-  plugins: [vue(), ...(!isPreview ? [ui({ router: false, dts: false, ui: { colors: { primary: 'green', neutral: 'zinc' } } })] : []), localAdminApi(projectRoot), watchTelegramExport()],
+  plugins: [vue(), ...(!isPreview ? [ui({ router: false, dts: false, ui: { colors: { primary: 'green', neutral: 'zinc' } } })] : []), forgingEstimatePlugin(projectRoot), localAdminApi(projectRoot), watchTelegramExport()],
   build: {
     copyPublicDir: process.env.ARCPOL_SKIP_PUBLIC_COPY !== 'true',
     rollupOptions: {

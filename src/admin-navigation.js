@@ -9,6 +9,7 @@ export const adminGroups = [
     { id: 'custom-pages', label: 'صفحه‌های مستقل', icon: 'files', detail: 'ساخت و ویرایش صفحه‌های فارسی و انگلیسی' },
     { id: 'site', label: 'اطلاعات و خدمات سایت', icon: 'settings-2', detail: 'ویرایش معرفی، خدمات و اطلاعات مجموعه' },
     { id: 'media', label: 'رسانه‌ها و تصویرها', icon: 'images', detail: 'مدیریت تصاویر و جایگاه‌های سایت' },
+    { id: 'forging-tariff', label: 'تعرفه فورجینگ', icon: 'calculator', detail: 'تنظیم پیش‌نویس محلی نرخ‌های محاسبه‌گر' },
     { id: 'telegram-inbox', label: 'صندوق تلگرام', icon: 'inbox', detail: 'بررسی گزارش‌ها و ساخت پیش‌نویس پروژه' },
   ] },
   { id: 'seo', label: 'سئو و تحلیل', items: [

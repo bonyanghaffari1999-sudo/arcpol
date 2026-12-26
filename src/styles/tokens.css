@@ -68,7 +68,7 @@
   --radius-none: 0;
   --radius-control: 2px;
   --radius-card: 4px;
-  --shadow-header: 0 14px 18px rgba(25, 47, 34, 0.06);
+  --shadow-header: 0 10px 24px rgba(54, 43, 29, 0.08);
   --shadow-overlay: 0 25px 90px rgba(5, 18, 10, 0.28);
   --content-width: 78.75rem;
   --container-gutter: 4rem;
@@ -88,12 +88,12 @@
   --model-background: var(--surface-sand);
   --model-soil: var(--surface-sand-deep);
   --model-earth: #8c8170;
-  --model-concrete: #bebeb0;
-  --model-stone: #e6e3d5;
-  --model-frame: #658273;
-  --model-metal: #42584d;
+  --model-concrete: #D5CCBD;
+  --model-stone: #F1ECE2;
+  --model-frame: var(--brand-green);
+  --model-metal: var(--brand-forest);
   --model-glass: #608e87;
-  --model-glassLight: #a4beb2;
+  --model-glassLight: #B8C99E;
   --model-wood: #a77950;
   --model-supply: #397e88;
   --model-cable: #ba9448;

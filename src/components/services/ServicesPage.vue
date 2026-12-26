@@ -5,6 +5,7 @@ import SectionHeading from '../patterns/SectionHeading.vue'
 import DisciplineList from '../patterns/DisciplineList.vue'
 import ContactCta from '../patterns/ContactCta.vue'
 import ServiceDetailPage from './ServiceDetailPage.vue'
+import ServiceCategoryImage from './ServiceCategoryImage.vue'
 import { serviceNamesEn, serviceGroupsEn } from '../../i18n/services-en.js'
 import { formatNumber, localizeDigits } from '../../i18n/numbers.js'
 import { serviceSlug } from '../../service-routes.js'
@@ -140,6 +141,7 @@ function serviceHref(item) {
 
       <div v-if="filteredGroups.length" class="service-group-grid">
         <article v-for="group in filteredGroups" :key="group.id" class="service-group-card" :class="`service-group-${group.id}`">
+          <ServiceCategoryImage :category="group.id" :locale="locale" />
           <div class="service-group-top"><span>{{ displayNumber(group.number) }}</span><small dir="ltr">{{ group.english }}</small></div>
           <h2>{{ groupLabel(group) }}</h2>
           <p>{{ groupDescription(group) }}</p>
@@ -150,11 +152,14 @@ function serviceHref(item) {
       </div>
 
       <section v-if="filteredAdditionalServices.length" class="additional-services" aria-labelledby="additional-services-title">
-        <div class="additional-services-heading">
-          <div class="eyebrow" id="additional-services-title">{{ isEnglish ? 'ADDITIONAL SERVICES' : 'خدمات تکمیلی / COMPLEMENTARY SERVICES' }}</div>
-          <p>{{ isEnglish ? 'Other building project services' : 'خدمات دیگر مرتبط با پروژهٔ ساختمانی' }}</p>
+        <ServiceCategoryImage category="complementary" :locale="locale" />
+        <div class="additional-services-copy">
+          <div class="additional-services-heading">
+            <div class="eyebrow" id="additional-services-title">{{ isEnglish ? 'ADDITIONAL SERVICES' : 'خدمات تکمیلی / COMPLEMENTARY SERVICES' }}</div>
+            <p>{{ isEnglish ? 'Other building project services' : 'خدمات دیگر مرتبط با پروژهٔ ساختمانی' }}</p>
+          </div>
+          <div class="service-chips service-chips-large"><a v-for="item in filteredAdditionalServices" :key="item" :href="serviceHref(item)"><span :lang="isEnglish && !serviceNamesEn[item] ? 'fa' : undefined" dir="auto">{{ serviceLabel(item) }}</span> <b aria-hidden="true"><SiteIcon name="arrow-up-right" /></b></a></div>
         </div>
-        <div class="service-chips service-chips-large"><a v-for="item in filteredAdditionalServices" :key="item" :href="serviceHref(item)"><span :lang="isEnglish && !serviceNamesEn[item] ? 'fa' : undefined" dir="auto">{{ serviceLabel(item) }}</span> <b aria-hidden="true"><SiteIcon name="arrow-up-right" /></b></a></div>
       </section>
 
       <div v-if="!resultCount" class="service-empty-state">

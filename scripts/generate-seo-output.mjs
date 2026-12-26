@@ -12,9 +12,11 @@ import { optimizeImages } from './optimize-seo-images.mjs'
 import { createMariaDbStore } from './mariadb-store.mjs'
 import { withSeoPublicationLock } from './seo-publication.mjs'
 import { sanitizeRichContent } from './rich-content.mjs'
+import { loadEnv } from 'vite'
 
 const root = path.resolve(process.env.ARCPOL_CONTENT_ROOT || path.join(path.dirname(fileURLToPath(import.meta.url)), '..'))
 const output = path.resolve(process.env.SEO_OUTPUT_DIR || path.join(root, 'dist'))
+const publicEstimatorEnabled = loadEnv('production', root, 'VITE_FORGING_ESTIMATOR_ENABLED').VITE_FORGING_ESTIMATOR_ENABLED === 'true'
 await withSeoPublicationLock(root, output, async () => {
 const origin = (process.env.VITE_SITE_ORIGIN || canonicalOrigin).replace(/\/$/, '')
 const state = publishableDocuments(await readContentDocuments(root))
@@ -23,6 +25,26 @@ setProjectTranslations(dictionary)
 const translate = (text) => dictionary[text] || projectTerm(text, 'en')
 const services = [...new Set([...(state.siteContent.serviceGroups || []).flatMap((g) => g.items || []), ...(state.siteContent.additionalServices || [])])]
 const catalog = createSeoPageCatalog({ services, projects: state.projects, articles: state.articles, customPages: state.customPages, translations: state.overrides.translations, translate }).map((p) => resolveSeoMetadata(p, state.overrides.seo.pages))
+if (publicEstimatorEnabled) {
+  const fa = {
+    path: '/forging-estimator', basePath: '/forging-estimator', locale: 'fa', type: 'page', label: 'محاسبه‌گر فورجینگ',
+    title: 'محاسبه‌گر هزینه فورجینگ میلگرد | ARCPOL',
+    description: 'برآورد اولیه تعداد سرجوش و هزینه اجرای فورجینگ میلگرد بر اساس طبقات و شرایط پروژه. برآورد قطعی نیازمند بررسی نقشه است.',
+    bodyText: 'برای برآورد اولیه هزینه اجرای فورجینگ، تعداد طبقات، مشخصات میلگرد و شرایط اجرا را وارد کنید. برآورد قطعی نیازمند بررسی نقشه است.',
+    image: '/share-preview.png', shareTitle: 'محاسبه‌گر هزینه فورجینگ میلگرد | ARCPOL',
+    shareDescription: 'برآورد اولیه هزینه اجرای فورجینگ میلگرد بر اساس مشخصات پروژه.',
+    shareImage: '/share-preview.png', shareImageAlt: 'محاسبه‌گر هزینه فورجینگ میلگرد در ARCPOL', indexable: true, translationReady: true,
+  }
+  const en = {
+    ...fa, path: localizedPath('/forging-estimator', 'en').replace(/\/$/, ''), locale: 'en',
+    label: 'Rebar forging cost estimator', title: 'Rebar Forging Cost Estimator | ARCPOL',
+    description: 'Estimate rebar forging joint quantities and execution costs using project details. A final quote requires drawing review.',
+    bodyText: 'Enter the floor count, rebar details and execution conditions to prepare a preliminary rebar forging estimate.',
+    shareTitle: 'Rebar Forging Cost Estimator | ARCPOL', shareDescription: 'Prepare a preliminary rebar forging cost estimate from project details.',
+    shareImageAlt: 'ARCPOL rebar forging cost estimator',
+  }
+  catalog.push(resolveSeoMetadata(fa, state.overrides.seo.pages), resolveSeoMetadata(en, state.overrides.seo.pages))
+}
 if (catalog.some((p) => p.path.split('/').filter(Boolean).some((s) => !/^[a-zA-Z0-9-]+$/.test(s)))) throw new Error('Invalid public route segment.')
 if (new Set(catalog.map((p) => p.path)).size !== catalog.length) throw new Error('Public canonical routes must be unique.')
 const escape = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
@@ -76,6 +98,9 @@ function textMarkup(page) {
   if (['/projects', '/articles', '/services', '/pages'].includes(route)) {
     const type = { '/projects': 'project', '/articles': 'article', '/services': 'service', '/pages': 'custom' }[route]
     links.push(...catalog.filter((p) => p.type === type && p.locale === page.locale && p.indexable).map((p) => ({ href: localizedPath(p.path, page.locale), label: p.title.replace(/ \|.*$/, '') })))
+  }
+  if (publicEstimatorEnabled && page.type === 'service' && page.label === 'فورجینگ سر‌به‌سر میلگرد') {
+    links.push({ href: localizedPath('/forging-estimator', page.locale), label: page.locale === 'en' ? 'Estimate forging cost' : 'محاسبه هزینه فورجینگ' })
   }
   links.push(...['/', '/services', '/projects', '/articles', '/about', '/contact', '/pages'].filter((r) => r !== route).map((r) => ({ href: localizedPath(r, page.locale), label: fullCatalog.get((en ? '/en' : '') + (r === '/' && en ? '' : r))?.title || r })))
   const image = localImage(page.image || page.shareImage), optimized = images.manifest[image]

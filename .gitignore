@@ -42,3 +42,18 @@ tmp/
 !public/share-preview.png
 
 !.env.google.example
+
+# Public images intentionally used by the site.
+!public/images/about-logo.png
+!public/images/services/design-768.webp
+!public/images/services/design-1536.webp
+!public/images/services/geotechnical-768.webp
+!public/images/services/geotechnical-1536.webp
+!public/images/services/construction-768.webp
+!public/images/services/construction-1536.webp
+!public/images/services/management-768.webp
+!public/images/services/management-1536.webp
+!public/images/services/complementary-768.webp
+!public/images/services/complementary-1536.webp
+!public/images/services/management-team-v2-768.webp
+!public/images/services/management-team-v2-1536.webp

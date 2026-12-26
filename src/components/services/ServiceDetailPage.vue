@@ -4,6 +4,7 @@ import { describeService } from '../../service-details.js'
 import { serviceDescriptionsEn, serviceGroupsEn, serviceNamesEn } from '../../i18n/services-en.js'
 import { localizeDigits, numberLocale } from '../../i18n/numbers.js'
 import ServiceScopePreview from './ServiceScopePreview.vue'
+import { forgingEstimatorAvailable } from '../../forging-estimator-availability.js'
 
 const props = defineProps({
   title: { type: String, required: true },
@@ -15,6 +16,8 @@ const props = defineProps({
 })
 
 const isEnglish = computed(() => props.locale === 'en')
+const isForging = computed(() => props.title === 'فورجینگ سر‌به‌سر میلگرد')
+const estimatorHref = computed(() => '/forging-estimator/' + (isEnglish.value ? '?lang=en' : ''))
 const evidenceLoadingSlow = ref(false)
 let evidenceLoadingTimer = null
 watch(() => props.evidenceLoading, (loading) => {
@@ -85,7 +88,7 @@ function briefReportSummary(value) {
           <h1 :lang="isEnglish && !serviceNamesEn[title] ? 'fa' : undefined" dir="auto">{{ displayTitle }}</h1>
           <p v-if="description">{{ description }}</p><p v-else lang="en">An English description for this service is not available yet.</p>
         </div>
-        <div class="service-detail-actions"><a class="button button-outline" :href="buildingHref">{{ isEnglish ? 'Explore this service on the building' : 'جای این خدمت روی ساختمان' }} <span aria-hidden="true"><SiteIcon name="arrow-up-right" /></span></a><a class="button button-dark" :href="contactHref">{{ isEnglish ? 'Discuss this service' : 'گفت‌وگو دربارهٔ این خدمت' }} <span aria-hidden="true"><SiteIcon name="arrow-up-right" /></span></a></div>
+        <div class="service-detail-actions"><a v-if="isForging && forgingEstimatorAvailable" class="button button-dark" :href="estimatorHref">{{ isEnglish ? 'Estimate forging cost' : 'محاسبه هزینه فورجینگ' }} <span aria-hidden="true"><SiteIcon name="arrow-up-right" /></span></a><a class="button button-outline" :href="buildingHref">{{ isEnglish ? 'Explore this service on the building' : 'جای این خدمت روی ساختمان' }} <span aria-hidden="true"><SiteIcon name="arrow-up-right" /></span></a><a class="button button-dark" :href="contactHref">{{ isEnglish ? 'Discuss this service' : 'گفت‌وگو دربارهٔ این خدمت' }} <span aria-hidden="true"><SiteIcon name="arrow-up-right" /></span></a></div>
       </header>
 
       <section class="service-detail-note" :aria-label="isEnglish ? 'Scope of work' : 'دامنهٔ همکاری'">

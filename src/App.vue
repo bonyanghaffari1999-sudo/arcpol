@@ -15,6 +15,7 @@ import { projectTerm } from './i18n/projects-en.js'
 import { articleTitle } from './i18n/other-pages-en.js'
 import { serviceNamesEn } from './i18n/services-en.js'
 import { canonicalOrigin, normalizeServiceName, serviceBySlug, serviceSlug } from './service-routes.js'
+import { forgingEstimatorAvailable } from './forging-estimator-availability.js'
 import { createSeoPageCatalog, normalizeSeoPagePath, resolveSeoMetadata, seoStructuredData } from './seo-pages.js'
 import { localizedPath, pathLocale, stripLocale } from './locale-paths.js'
 import { trackPage, localizeLinks } from './tracking.js'
@@ -54,7 +55,9 @@ const ArticlesPage = asyncPage(() => import('./components/articles/ArticlesPage.
 const ContactPage = asyncPage(() => import('./components/contact/ContactPage.vue'), 'contact')
 const FeedbackPage = asyncPage(() => import('./components/feedback/FeedbackPage.vue'), 'feedback')
 const ProjectsPage = asyncPage(() => import('./components/projects/ProjectsPage.vue'), () => selectedProject.value ? 'project-detail' : 'projects')
+const ProjectsPreviewPage = asyncPage(() => import('./components/projects/ProjectsPreviewPage.vue'), 'projects')
 const ServicesPage = asyncPage(() => import('./components/services/ServicesPage.vue'), () => serviceNameFromRoute.value ? 'service-detail' : 'services')
+const ForgingEstimatorPage = asyncPage(() => import('./components/services/ForgingEstimatorPage.vue'), 'services')
 const AdminPage = asyncPage(() => import('./components/admin/AdminPage.vue'), 'admin')
 const PortalPage = asyncPage(() => import('./components/portal/PortalPage.vue'), 'portal')
 const BuildingExplorer = asyncPage(() => import('./components/building/BuildingExplorer.vue'), 'building')
@@ -263,7 +266,7 @@ function handleRouteClick(event) {
   // The dashboard loads its own styles and UI runtime on a fresh document.
   if (isAdminPath(target.pathname) !== isAdminPath(window.location.pathname)) return
   const route = normalizeRoute(`${target.pathname}${target.search}`)
-  if (!/^\/(?:en\/)?(?:$|pages(?:\/|$)|services(?:\/|$)|projects(?:\/|$)|articles(?:\/|$)|building(?:\/|$)|about(?:\/|$)|contact(?:\/|$)|feedback(?:\/|$)|portal(?:\/|$)|terms(?:\/|$)|admin(?:\/|$))/.test(route)) return
+  if (!/^\/(?:en\/)?(?:$|pages(?:\/|$)|services(?:\/|$)|forging-estimator(?:\/|$)|projects(?:\/|$)|articles(?:\/|$)|building(?:\/|$)|about(?:\/|$)|contact(?:\/|$)|feedback(?:\/|$)|portal(?:\/|$)|terms(?:\/|$)|admin(?:\/|$))/.test(route)) return
   event.preventDefault()
   writeRoute(route)
 }
@@ -302,6 +305,7 @@ function syncRoute() {
 
 const segments = computed(() => stripLocale(routePath.value.split('?')[0]).split('/').filter(Boolean))
 const routeQuery = computed(() => new URLSearchParams(routePath.value.split('?')[1] || ''))
+const isProjectsPreview = computed(() => routeQuery.value.get('preview') === 'projects')
 const page = computed(() => segments.value[0] || 'home')
 const adminRoute = computed(() => page.value === 'admin')
 const detailId = computed(() => Number(segments.value[1]) || null)
@@ -322,7 +326,8 @@ const serviceNameFromRoute = computed(() => {
   return ''
 })
 const routeNotFound = computed(() => {
-  if (!['home', 'services', 'projects', 'about', 'articles', 'contact', 'feedback', 'portal', 'building', 'admin', 'pages', 'terms'].includes(page.value)) return true
+  if (page.value === 'forging-estimator' && !forgingEstimatorAvailable) return true
+  if (!['home', 'services', 'forging-estimator', 'projects', 'about', 'articles', 'contact', 'feedback', 'portal', 'building', 'admin', 'pages', 'terms'].includes(page.value)) return true
   if (page.value === 'pages') return segments.value.length > 2 || (segments.value.length === 2 && !customPages.value.some((p) => p.slug === segments.value[1] && (locale.value !== 'en' || p.en?.published)))
   if (page.value === 'services') return segments.value.length > 2 || (segments.value.length === 2 && !serviceNameFromRoute.value)
   if (page.value === 'projects') {
@@ -333,12 +338,13 @@ const routeNotFound = computed(() => {
   return page.value !== 'home' && segments.value.length > 1
 })
 const currentPage = computed(() => adminRoute.value ? '' : routeNotFound.value ? 'not-found' : page.value)
-const englishPageReady = computed(() => ['home', 'services', 'contact', 'projects', 'about', 'articles', 'building', 'portal', 'feedback', 'not-found', 'pages', 'terms'].includes(currentPage.value))
+const englishPageReady = computed(() => ['home', 'services', 'contact', 'projects', 'about', 'articles', 'building', 'portal', 'feedback', 'forging-estimator', 'not-found', 'pages', 'terms'].includes(currentPage.value))
 const pageHeadBase = computed(() => {
   const pages = {
     fa: {
       home: ['Arcpol | مهندسی و ساخت ساختمان', 'خدمات یکپارچهٔ مهندسی و ساخت ساختمان، از مطالعات خاک و طراحی تا نظارت، اجرا و نقشه‌های چون‌ساخت.'],
       services: ['خدمات مهندسی ساختمان | Arcpol', 'خدمات مهندسی و ساخت ساختمان را از طراحی و آزمایش تا نظارت و اجرا مرور کنید.'],
+      'forging-estimator': ['محاسبه‌گر هزینه فورجینگ میلگرد | Arcpol', 'برآورد اولیه تعداد سرجوش و هزینه اجرای فورجینگ میلگرد بر اساس طبقات و شرایط پروژه.'],
       building: ['ساختمان تعاملی | Arcpol', 'مدل مفهومی ساختمان را مرحله‌به‌مرحله ببینید و خدمات مرتبط را روی اجزای آن پیدا کنید.'],
       projects: ['آرشیو پروژه‌ها | Arcpol', 'سوابق مستند پروژه‌ها، گروه‌های کددار و گزارش‌های تصویری کارگاهی شرکت را مرور کنید.'],
       about: ['دربارهٔ Arcpol | مهندسی و ساخت', 'با حوزه‌های مهندسی، ساختار خدمات و روش همکاری Arcpol آشنا شوید.'],
@@ -352,6 +358,7 @@ const pageHeadBase = computed(() => {
     en: {
       home: ['ARCPOL | Engineering & Construction', 'Integrated building engineering and construction services, from ground studies and design to supervision, construction and as-built drawings.'],
       services: ['Building Engineering Services | ARCPOL', 'Explore building engineering and construction services, from design and testing through supervision and construction.'],
+      'forging-estimator': ['Rebar Forging Cost Estimator | ARCPOL', 'Estimate rebar forging joint quantities and execution costs using project details.'],
       building: ['Interactive Building | ARCPOL', 'Explore a conceptual building model stage by stage and find related services on its components.'],
       projects: ['Project Archive | ARCPOL', 'Browse documented project records, coded groups and photographic site reports.'],
       about: ['About ARCPOL | Engineering & Construction', 'Learn about ARCPOL’s engineering disciplines, service scope and ways of working.'],
@@ -954,6 +961,19 @@ onUnmounted(() => {
       </div>
       <PageSkeleton v-else-if="currentPage === 'projects' && !selectedProject && !projectArchiveLoaded && projectArchiveSkeletonVisible" variant="projects" :locale="locale" />
       <p v-else-if="currentPage === 'projects' && !selectedProject && !projectArchiveLoaded" class="archive-status page-container" role="status">{{ locale === 'en' ? 'Loading project archive…' : 'در حال بارگذاری آرشیو پروژه‌ها…' }}</p>
+      <ProjectsPreviewPage
+        v-else-if="isProjectsPreview"
+        :projects="projects"
+        :featured-project-ids="siteMedia.featuredProjectIds"
+        :locale="locale"
+        :project-status="projectStatus"
+        :status-class="statusClass"
+        :project-category="projectCategory"
+        :project-title="projectTitle"
+        :project-cover="projectCover"
+        :display-number="displayNumber"
+        :fallback-image="fallbackImage"
+      />
       <ProjectsPage
         v-else-if="currentPage === 'projects'"
         :locale="locale"
@@ -1006,6 +1026,7 @@ onUnmounted(() => {
         :service-evidence-loading="projectArchiveLoading"
         :service-evidence-error="projectArchiveError"
       />
+      <ForgingEstimatorPage v-else-if="currentPage === 'forging-estimator'" :locale="locale" :company="localizedCompany" />
       <BuildingExplorer
         v-else-if="currentPage === 'building'"
         :locale="locale"

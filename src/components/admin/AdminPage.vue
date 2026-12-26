@@ -2,6 +2,7 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import AdminRecordEditor from './AdminRecordEditor.vue'
 import AdminMediaLibrary from './AdminMediaLibrary.vue'
+import ForgingTariffEditor from './ForgingTariffEditor.vue'
 import TelegramProjectInbox from './TelegramProjectInbox.vue'
 import AdminSeoManager from './AdminSeoManager.vue'
 import AdminDashboardShell from './AdminDashboardShell.vue'
@@ -1139,6 +1140,8 @@ function termsAcceptanceLabel(entry) {
           @update:media="setContentValue(['siteMedia'], $event)"
           @save="saveSiteContent"
         />
+
+        <ForgingTariffEditor v-else-if="section === 'forging-tariff'" />
 
         <section v-else-if="section === 'contact-requests'" class="admin-contact-requests-section">
           <AdminSectionHeader title="درخواست‌های مشاوره" eyebrow="سرنخ‌های ثبت‌شده از فرم صفحهٔ اصلی" description="اطلاعات تماس، موضوع و توضیحات را بررسی و پیگیری کنید." icon="i-lucide-contact" />

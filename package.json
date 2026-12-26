@@ -15,6 +15,8 @@
     "audit:public-data": "node scripts/audit-public-projects.mjs",
     "telegram:discover-group": "node scripts/telegram-group-bot.mjs --discover",
     "telegram:bot": "node scripts/telegram-group-bot.mjs",
+    "test:forging": "node --test scripts/test-forging-estimator.mjs",
+    "forging:server": "node scripts/serve-forging-estimator.mjs",
     "test:seo": "node --test scripts/test-seo.mjs scripts/test-seo-output.mjs",
     "build:seo": "vite build && node scripts/generate-seo-output.mjs",
     "test:seo-workspace": "node --test scripts/test-seo-workspace.mjs",

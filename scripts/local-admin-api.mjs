@@ -10,6 +10,7 @@ import { createGoogleServices } from './google-services.mjs'
 import { createMariaDbStore } from './mariadb-store.mjs'
 import { createSeoWorkspaceStore } from './seo-workspace.mjs'
 import { termsVersion } from '../src/terms-version.js'
+import { readTariff, saveDraftTariff, tariffFile } from './forging-estimator-api.mjs'
 
 const MAX_JSON_BYTES = 12 * 1024 * 1024
 const MAX_UPLOAD_BYTES = 12 * 1024 * 1024
@@ -451,6 +452,24 @@ export function localAdminApi(projectRoot) {
       if (url.pathname.startsWith('/api/admin/') && !adminSessionFor(request)) {
         return sendJson(response, 401, { error: 'برای ادامه وارد پنل مدیریت شوید.' })
       }
+      if (url.pathname === '/api/admin/forging-tariff') {
+        if (request.method === 'GET') {
+          try { return sendJson(response, 200, { tariff: await readTariff(tariffFile(projectRoot)) }) }
+          catch (error) {
+            if (error.code === 'ENOENT') return sendJson(response, 200, { tariff: null })
+            throw error
+          }
+        }
+        if (request.method === 'PUT') {
+          const value = await readJson(request, 16 * 1024)
+          try { return sendJson(response, 200, { tariff: await saveDraftTariff(tariffFile(projectRoot), value) }) }
+          catch (error) {
+            if (error.message === 'invalid_tariff') return sendJson(response, 400, { error: 'تعرفه معتبر نیست.' })
+            throw error
+          }
+        }
+        return sendJson(response, 405, { error: 'روش درخواست مجاز نیست.' })
+      }
       if (await google.handle(request, response, url)) return
       if (url.pathname === '/api/admin/notes' && request.method === 'GET') return sendJson(response, 200, await adminNotes.get())
       if (url.pathname === '/api/admin/notes' && request.method === 'PUT') {
@@ -483,31 +502,42 @@ export function localAdminApi(projectRoot) {
         return sendJson(response, 200, { enabled: true, localOnly: !remoteAccess, remoteAccess, hasBackup, storage: mariaDbEnabled ? 'mariadb' : 'json' })
       }
       if (request.method === 'GET' && url.pathname === '/api/site-content') {
+        const includeProjectArchive = url.searchParams.get('includeProjectArchive') === '1'
         const mariaDbEnabled = await database.isConfigured()
         if (mariaDbEnabled) {
-          const documents = await database.listDocuments(['site-data', 'article-details', 'telegram-projects', 'telegram-reports', 'telegram-sync-meta', 'admin-overrides'])
+          const documentNames = ['site-data', 'article-details', 'telegram-sync-meta', 'admin-overrides']
+          if (includeProjectArchive) documentNames.push('telegram-projects', 'telegram-reports')
+          const documents = await database.listDocuments(documentNames)
           if (!documents['site-data'] || !documents['admin-overrides']) {
             return sendJson(response, 503, { error: 'مهاجرت اولیهٔ اطلاعات سایت به MariaDB هنوز انجام نشده است.' })
           }
-          return sendJson(response, 200, {
+          const responseDocuments = {
             siteData: documents['site-data'],
             articleDetails: documents['article-details'] || [],
-            telegramProjects: documents['telegram-projects'] || [],
-            telegramReports: documents['telegram-reports'] || [],
             telegramSyncMeta: documents['telegram-sync-meta'] || {},
             adminOverrides: documents['admin-overrides'],
-          })
+          }
+          if (includeProjectArchive) {
+            responseDocuments.telegramProjects = documents['telegram-projects'] || []
+            responseDocuments.telegramReports = documents['telegram-reports'] || []
+          }
+          return sendJson(response, 200, responseDocuments)
         }
-        const [siteData, articleDetails, telegramProjects, telegramReports, telegramSyncMeta, adminOverrides] = await Promise.all([
+        const [siteData, articleDetails, telegramSyncMeta, adminOverrides, telegramProjects, telegramReports] = await Promise.all([
           readJsonFile(path.join(projectRoot, 'src', 'site-data.json'), null),
           readJsonFile(path.join(projectRoot, 'src', 'article-details.json'), []),
-          readJsonFile(path.join(projectRoot, 'src', 'telegram-projects.json'), []),
-          readJsonFile(path.join(projectRoot, 'src', 'telegram-reports.json'), []),
           readJsonFile(path.join(projectRoot, 'src', 'telegram-sync-meta.json'), {}),
           readJsonFile(overridesFile, null),
+          includeProjectArchive ? readJsonFile(path.join(projectRoot, 'src', 'telegram-projects.json'), []) : Promise.resolve([]),
+          includeProjectArchive ? readJsonFile(path.join(projectRoot, 'src', 'telegram-reports.json'), []) : Promise.resolve([]),
         ])
         if (!siteData || !adminOverrides) return sendJson(response, 503, { error: 'اطلاعات پایهٔ سایت پیدا نشد.' })
-        return sendJson(response, 200, { siteData, articleDetails, telegramProjects, telegramReports, telegramSyncMeta, adminOverrides })
+        const responseDocuments = { siteData, articleDetails, telegramSyncMeta, adminOverrides }
+        if (includeProjectArchive) {
+          responseDocuments.telegramProjects = telegramProjects
+          responseDocuments.telegramReports = telegramReports
+        }
+        return sendJson(response, 200, responseDocuments)
       }
       if (request.method === 'GET' && url.pathname === '/api/admin/telegram-inbox') {
         const mariaDbEnabled = await database.isConfigured()
