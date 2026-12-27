@@ -1,0 +1,16 @@
+[Unit]
+Description=Collect privacy-safe ARCPOL operational metrics
+
+[Service]
+Type=oneshot
+User=root
+Group=arcpolsvc
+ExecStart=/usr/bin/python3 /usr/local/lib/arcpol-observability/collect.py
+RuntimeDirectory=arcpol-observability
+RuntimeDirectoryMode=0750
+RuntimeDirectoryPreserve=yes
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/run/arcpol-observability

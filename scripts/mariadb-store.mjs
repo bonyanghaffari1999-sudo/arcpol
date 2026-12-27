@@ -80,6 +80,7 @@ function sqlDate(value) {
 
 export function createMariaDbStore(projectRoot) {
   let poolPromise
+  let mcpSchemaPromise
 
   async function getPool() {
     if (!poolPromise) {
@@ -94,6 +95,145 @@ export function createMariaDbStore(projectRoot) {
     const pool = await getPool()
     if (!pool) throw Object.assign(new Error('MariaDB is not configured.'), { code: 'MARIADB_NOT_CONFIGURED' })
     return pool
+  }
+
+  async function ensureMcpAuthSchema() {
+    if (!mcpSchemaPromise) {
+      mcpSchemaPromise = requirePool().then(async (pool) => {
+        await pool.query(`CREATE TABLE IF NOT EXISTS arcpol_mcp_clients (
+          client_id VARCHAR(128) NOT NULL PRIMARY KEY,
+          client_name VARCHAR(200) NOT NULL,
+          redirect_uris LONGTEXT NOT NULL,
+          created_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`)
+        await pool.query(`CREATE TABLE IF NOT EXISTS arcpol_mcp_codes (
+          code_hash CHAR(64) NOT NULL PRIMARY KEY,
+          client_id VARCHAR(128) NOT NULL,
+          redirect_uri VARCHAR(2048) NOT NULL,
+          resource VARCHAR(512) NOT NULL,
+          code_challenge VARCHAR(128) NOT NULL,
+          scope VARCHAR(512) NOT NULL,
+          expires_at DATETIME(3) NOT NULL,
+          consumed_at DATETIME(3) NULL,
+          INDEX idx_arcpol_mcp_codes_expiry (expires_at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`)
+        await pool.query(`CREATE TABLE IF NOT EXISTS arcpol_mcp_tokens (
+          token_hash CHAR(64) NOT NULL PRIMARY KEY,
+          token_type VARCHAR(16) NOT NULL,
+          client_id VARCHAR(128) NOT NULL,
+          resource VARCHAR(512) NOT NULL,
+          scope VARCHAR(512) NOT NULL,
+          expires_at DATETIME(3) NOT NULL,
+          revoked_at DATETIME(3) NULL,
+          created_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+          INDEX idx_arcpol_mcp_tokens_client (client_id),
+          INDEX idx_arcpol_mcp_tokens_expiry (expires_at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`)
+        return true
+      }).catch((error) => { mcpSchemaPromise = null; throw error })
+    }
+    return mcpSchemaPromise
+  }
+
+  async function saveMcpClient({ clientId, clientName, redirectUris }) {
+    await ensureMcpAuthSchema()
+    const pool = await requirePool()
+    await pool.query('INSERT INTO arcpol_mcp_clients (client_id, client_name, redirect_uris) VALUES (?, ?, ?)', [clientId, clientName, JSON.stringify(redirectUris)])
+  }
+
+  async function getMcpClient(clientId) {
+    await ensureMcpAuthSchema()
+    const pool = await requirePool()
+    const rows = await pool.query('SELECT client_id, client_name, redirect_uris FROM arcpol_mcp_clients WHERE client_id = ? LIMIT 1', [clientId])
+    if (!rows.length) return null
+    return { clientId: rows[0].client_id, clientName: rows[0].client_name, redirectUris: parseJson(rows[0].redirect_uris) }
+  }
+
+  async function saveMcpAuthorizationCode(record) {
+    await ensureMcpAuthSchema()
+    const pool = await requirePool()
+    await pool.query('INSERT INTO arcpol_mcp_codes (code_hash, client_id, redirect_uri, resource, code_challenge, scope, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)', [record.codeHash, record.clientId, record.redirectUri, record.resource, record.codeChallenge, record.scope, record.expiresAt])
+  }
+
+  async function consumeMcpAuthorizationCode(codeHash) {
+    await ensureMcpAuthSchema()
+    const pool = await requirePool()
+    const connection = await pool.getConnection()
+    try {
+      await connection.beginTransaction()
+      const rows = await connection.query('SELECT client_id, redirect_uri, resource, code_challenge, scope, expires_at, consumed_at FROM arcpol_mcp_codes WHERE code_hash = ? FOR UPDATE', [codeHash])
+      const row = rows[0]
+      if (!row || row.consumed_at || new Date(row.expires_at).getTime() <= Date.now()) {
+        await connection.rollback()
+        return null
+      }
+      await connection.query('UPDATE arcpol_mcp_codes SET consumed_at = CURRENT_TIMESTAMP(3) WHERE code_hash = ?', [codeHash])
+      await connection.commit()
+      return { clientId: row.client_id, redirectUri: row.redirect_uri, resource: row.resource, codeChallenge: row.code_challenge, scope: row.scope }
+    } catch (error) {
+      await connection.rollback()
+      throw error
+    } finally { connection.release() }
+  }
+
+  async function insertMcpTokens(connection, records) {
+    for (const record of records) {
+      await connection.query('INSERT INTO arcpol_mcp_tokens (token_hash, token_type, client_id, resource, scope, expires_at) VALUES (?, ?, ?, ?, ?, ?)', [record.tokenHash, record.tokenType, record.clientId, record.resource, record.scope, record.expiresAt])
+    }
+  }
+
+  async function saveMcpTokenPair(access, refresh) {
+    await ensureMcpAuthSchema()
+    const pool = await requirePool()
+    const connection = await pool.getConnection()
+    try {
+      await connection.beginTransaction()
+      await insertMcpTokens(connection, [access, refresh])
+      await connection.commit()
+    } catch (error) {
+      await connection.rollback()
+      throw error
+    } finally { connection.release() }
+  }
+
+  async function getMcpToken(tokenHash) {
+    await ensureMcpAuthSchema()
+    const pool = await requirePool()
+    const rows = await pool.query('SELECT token_type, client_id, resource, scope, expires_at, revoked_at FROM arcpol_mcp_tokens WHERE token_hash = ? LIMIT 1', [tokenHash])
+    const row = rows[0]
+    if (!row || row.revoked_at || new Date(row.expires_at).getTime() <= Date.now()) return null
+    return { tokenType: row.token_type, clientId: row.client_id, resource: row.resource, scope: row.scope }
+  }
+
+  async function rotateMcpRefreshToken(oldHash, expectedClientId, access, refresh) {
+    await ensureMcpAuthSchema()
+    const pool = await requirePool()
+    const connection = await pool.getConnection()
+    try {
+      await connection.beginTransaction()
+      const rows = await connection.query('SELECT token_type, client_id, resource, scope, expires_at, revoked_at FROM arcpol_mcp_tokens WHERE token_hash = ? FOR UPDATE', [oldHash])
+      const row = rows[0]
+      if (!row || row.client_id !== expectedClientId || row.token_type !== 'refresh' || row.revoked_at || new Date(row.expires_at).getTime() <= Date.now()) {
+        await connection.rollback()
+        return null
+      }
+      await connection.query('UPDATE arcpol_mcp_tokens SET revoked_at = CURRENT_TIMESTAMP(3) WHERE token_hash = ?', [oldHash])
+      await insertMcpTokens(connection, [
+        { ...access, clientId: row.client_id, resource: row.resource, scope: row.scope },
+        { ...refresh, clientId: row.client_id, resource: row.resource, scope: row.scope },
+      ])
+      await connection.commit()
+      return { clientId: row.client_id, resource: row.resource, scope: row.scope }
+    } catch (error) {
+      await connection.rollback()
+      throw error
+    } finally { connection.release() }
+  }
+
+  async function revokeMcpToken(tokenHash) {
+    await ensureMcpAuthSchema()
+    const pool = await requirePool()
+    await pool.query('UPDATE arcpol_mcp_tokens SET revoked_at = COALESCE(revoked_at, CURRENT_TIMESTAMP(3)) WHERE token_hash = ?', [tokenHash])
   }
 
   async function getDocument(key) {
@@ -407,6 +547,14 @@ export function createMariaDbStore(projectRoot) {
     upsertMediaAssets,
     listMediaAssets,
     deleteMediaAsset,
+    saveMcpClient,
+    getMcpClient,
+    saveMcpAuthorizationCode,
+    consumeMcpAuthorizationCode,
+    saveMcpTokenPair,
+    getMcpToken,
+    rotateMcpRefreshToken,
+    revokeMcpToken,
     close,
   }
 }

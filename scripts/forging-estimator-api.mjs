@@ -48,7 +48,8 @@ export function readSmallJson(request, limit = 8192) {
 function isLocalRequest(request) {
   const address = String(request.socket.remoteAddress || '').replace(/^::ffff:/, '')
   const host = String(request.headers.host || '').toLowerCase()
-  return ['127.0.0.1', '::1'].includes(address)
+  const proxied = ['forwarded', 'x-forwarded-for', 'x-forwarded-host', 'x-real-ip'].some((name) => request.headers[name])
+  return process.env.ARCPOL_REMOTE_ADMIN !== 'true' && !proxied && ['127.0.0.1', '::1'].includes(address)
     && /^(?:localhost|127\.0\.0\.1|arcpol|arcpol\.localhost)(?::\d+)?$/.test(host)
 }
 function sameOrigin(request, allowedOrigin) {

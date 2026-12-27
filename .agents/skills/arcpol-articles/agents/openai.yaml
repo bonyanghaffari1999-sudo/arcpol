@@ -1,0 +1,4 @@
+interface:
+  display_name: "ARCPOL Articles"
+  short_description: "Persian engineering articles with images and sources"
+  default_prompt: "Use $arcpol-articles to prepare an illustrated article for ARCPOL."

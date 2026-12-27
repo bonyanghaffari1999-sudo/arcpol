@@ -1,0 +1,11 @@
+[Unit]
+Description=Refresh ARCPOL operational metrics
+
+[Timer]
+OnBootSec=45s
+OnUnitActiveSec=30s
+AccuracySec=5s
+Unit=arcpol-observability.service
+
+[Install]
+WantedBy=timers.target

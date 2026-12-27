@@ -1,7 +1,9 @@
 <script setup>
-import { onMounted, reactive, ref } from 'vue'
+import { onMounted, reactive, ref, watch } from 'vue'
 import { toLatinDigits } from '../../i18n/numbers.js'
 
+const emit = defineEmits(['dirty-change'])
+let snapshot = ''
 const diameters = [18, 20, 22, 25, 28, 32]
 const form = reactive({
   tariffDate: '', validThrough: '', smallCountLimit: '', smallAmount: '', difficultyPercent: '',
@@ -17,9 +19,12 @@ function fill(tariff) {
     form[key] = tariff[key] == null ? '' : String(tariff[key])
   }
   for (const d of diameters) form.rates[d] = String(tariff.rates[d])
+  snapshot = JSON.stringify(form)
+  emit('dirty-change', false)
 }
 async function load() {
   loading.value = true
+  snapshot = JSON.stringify(form)
   error.value = ''
   try {
     const response = await fetch('/api/admin/forging-tariff')
@@ -48,10 +53,11 @@ async function save() {
     })
     if (!response.ok) throw new Error()
     fill((await response.json()).tariff)
-    message.value = 'پیش‌نویس تعرفه روی همین رایانه ذخیره شد. تأیید انتشار غیرفعال است.'
+    message.value = 'پیش‌نویس تعرفه در فایل خصوصی سامانه ذخیره شد. تأیید انتشار غیرفعال است.'
   } catch { error.value = 'ذخیره انجام نشد. تاریخ و همهٔ اعداد تعرفه را بررسی کنید.' }
   finally { saving.value = false }
 }
+watch(form, () => { if (!loading.value) emit('dirty-change', JSON.stringify(form) !== snapshot) }, { deep: true })
 onMounted(load)
 </script>
 
@@ -59,7 +65,7 @@ onMounted(load)
   <section class="tariff-editor" dir="rtl">
     <div class="record-list-head">
       <div><span class="admin-eyebrow">اطلاعات محلی و خصوصی</span><h2>تعرفه محاسبه‌گر فورجینگ</h2>
-      <p>مبالغ به تومان هستند. ذخیره فقط پیش‌نویس محلی را تغییر می‌دهد و مجوز انتشار ایجاد نمی‌کند.</p></div>
+      <p>مبالغ به تومان هستند. ذخیره فقط پیش‌نویس خصوصی را تغییر می‌دهد و مجوز انتشار ایجاد نمی‌کند.</p></div>
     </div>
     <p v-if="loading" role="status">در حال دریافت تعرفه…</p>
     <form v-else @submit.prevent="save">

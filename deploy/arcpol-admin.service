@@ -9,6 +9,7 @@ Group=arcpolsvc
 WorkingDirectory=/home/bonyan/arcpol
 Environment=NODE_ENV=production
 Environment=ARCPOL_REMOTE_ADMIN=true
+EnvironmentFile=-/etc/arcpol/mcp.env
 LoadCredential=admin-proxy-key:/etc/arcpol/admin-proxy-key
 Environment=SEO_OUTPUT_DIR=/var/www/arcpol
 Environment=VITE_SITE_ORIGIN=https://arcpol.com

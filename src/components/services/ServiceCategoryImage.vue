@@ -1,5 +1,6 @@
 <script setup>
 import { computed } from 'vue'
+import '../../service-category-images.css'
 import { categoryImagePath, serviceCategoryImages } from '../../service-category-images.js'
 
 const props = defineProps({

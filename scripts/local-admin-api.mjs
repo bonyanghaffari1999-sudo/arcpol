@@ -1,4 +1,5 @@
 import crypto from 'node:crypto'
+import { Readable } from 'node:stream'
 import { sanitizeOverrideRichContent } from './rich-content.mjs'
 import { createAdminNotesStore } from './admin-notes.mjs'
 import fs from 'node:fs'
@@ -11,6 +12,7 @@ import { createMariaDbStore } from './mariadb-store.mjs'
 import { createSeoWorkspaceStore } from './seo-workspace.mjs'
 import { termsVersion } from '../src/terms-version.js'
 import { readTariff, saveDraftTariff, tariffFile } from './forging-estimator-api.mjs'
+import { createArcpolMcpGateway } from './arcpol-mcp-gateway.mjs'
 
 const MAX_JSON_BYTES = 12 * 1024 * 1024
 const MAX_UPLOAD_BYTES = 12 * 1024 * 1024
@@ -43,6 +45,19 @@ function constantTimeTextEqual(left, right) {
   const a = Buffer.from(String(left), 'utf8')
   const b = Buffer.from(String(right), 'utf8')
   return a.length === b.length && crypto.timingSafeEqual(a, b)
+}
+
+async function verifyAdminCredentials(username, password) {
+  const credentialsDirectory = process.env.CREDENTIALS_DIRECTORY || ''
+  const credentialFile = credentialsDirectory ? path.join(credentialsDirectory, 'admin-login') : process.env.ARCPOL_ADMIN_LOGIN_FILE
+  let configured
+  try { configured = JSON.parse(await fs.promises.readFile(credentialFile, 'utf8')) } catch { return null }
+  const salt = Buffer.from(String(configured.salt || ''), 'base64')
+  const expected = Buffer.from(String(configured.hash || ''), 'base64')
+  const iterations = Number(configured.iterations)
+  if (!username || !password || salt.length < 16 || expected.length !== 32 || !Number.isInteger(iterations) || iterations < 200000) return false
+  const actual = crypto.pbkdf2Sync(password, salt, iterations, 32, 'sha256')
+  return constantTimeTextEqual(username, configured.username) && actual.length === expected.length && crypto.timingSafeEqual(actual, expected)
 }
 
 
@@ -363,6 +378,9 @@ export function localAdminApi(projectRoot) {
   const seoWorkspace = createSeoWorkspaceStore(projectRoot, database)
   const adminNotes = createAdminNotesStore(projectRoot, database)
   const google = createGoogleServices({ root: projectRoot, database, readJson, seoWorkspace, publish: () => regenerateSeoOutput(projectRoot), origin: process.env.VITE_SITE_ORIGIN || 'https://arcpol.com' })
+  let mcpGateway
+  let internalAdminToken = ''
+  let internalAdminExpiresAt = 0
 
   function contactRequestIsRateLimited(request) {
     const now = Date.now()
@@ -383,6 +401,9 @@ export function localAdminApi(projectRoot) {
 
   const middleware = async (request, response, next) => {
     const url = new URL(request.url || '/', 'http://127.0.0.1')
+    if (mcpGateway && (url.pathname === '/mcp' || url.pathname.startsWith('/oauth/') || url.pathname === '/.well-known/oauth-authorization-server' || url.pathname.startsWith('/.well-known/oauth-protected-resource'))) {
+      if (await mcpGateway.handle(request, response, url) !== false) return
+    }
     if (request.method === 'GET' && url.pathname.startsWith('/content/') && ['bootstrap.json', 'archive.json', 'archive-en.json'].includes(url.pathname.split('/').at(-1))) {
       try {
         const name = url.pathname.split('/').at(-1)
@@ -412,22 +433,12 @@ export function localAdminApi(projectRoot) {
         const now = Date.now()
         const attempts = adminLoginAttempts.get(address)
         if (attempts?.blockedUntil > now) return sendJson(response, 429, { error: 'تلاش‌های ورود زیاد بود. کمی بعد دوباره امتحان کنید.' })
-        const credentialsDirectory = process.env.CREDENTIALS_DIRECTORY || ''
-        const credentialFile = credentialsDirectory ? path.join(credentialsDirectory, 'admin-login') : process.env.ARCPOL_ADMIN_LOGIN_FILE
-        let configured
-        try { configured = JSON.parse(await fs.promises.readFile(credentialFile, 'utf8')) } catch {
-          return sendJson(response, 503, { error: 'تنظیمات ورود پنل آماده نیست.' })
-        }
         const input = await readJson(request, 8 * 1024)
         const username = typeof input?.username === 'string' ? input.username.trim() : ''
         const password = typeof input?.password === 'string' ? input.password : ''
-        const salt = Buffer.from(String(configured.salt || ''), 'base64')
-        const expected = Buffer.from(String(configured.hash || ''), 'base64')
-        const iterations = Number(configured.iterations)
-        let valid = false
-        if (username && password && salt.length >= 16 && expected.length === 32 && Number.isInteger(iterations) && iterations >= 200000) {
-          const actual = crypto.pbkdf2Sync(password, salt, iterations, 32, 'sha256')
-          valid = constantTimeTextEqual(username, configured.username) && actual.length === expected.length && crypto.timingSafeEqual(actual, expected)
+        const valid = await verifyAdminCredentials(username, password)
+        if (valid === null) {
+          return sendJson(response, 503, { error: 'تنظیمات ورود پنل آماده نیست.' })
         }
         if (!valid) {
           const failure = attempts?.windowStartedAt > now - 15 * 60 * 1000 ? attempts : { windowStartedAt: now, failures: 0, blockedUntil: 0 }
@@ -919,6 +930,56 @@ export function localAdminApi(projectRoot) {
       if (!response.headersSent) sendJson(response, error.status || 500, { error: error.status ? error.message : 'ذخیره‌سازی انجام نشد.' })
     }
   }
+
+  async function callAdminApi(route, method, body) {
+    const now = Date.now()
+    if (!internalAdminToken || internalAdminExpiresAt <= now) {
+      internalAdminToken = crypto.randomBytes(32).toString('base64url')
+      internalAdminExpiresAt = now + ADMIN_SESSION_TTL_MS - 60_000
+      const key = crypto.createHash('sha256').update(internalAdminToken).digest('hex')
+      adminSessions.set(key, { createdAt: now, expiresAt: internalAdminExpiresAt })
+      for (const [sessionKey, session] of adminSessions) if (session.expiresAt <= now) adminSessions.delete(sessionKey)
+    }
+    const credentialsDirectory = process.env.CREDENTIALS_DIRECTORY || ''
+    let proxyKey = process.env.ARCPOL_ADMIN_PROXY_KEY || ''
+    if (credentialsDirectory) {
+      try { proxyKey = fs.readFileSync(path.join(credentialsDirectory, 'admin-proxy-key'), 'utf8').trim() } catch { proxyKey = '' }
+    }
+    if (!proxyKey) return { status: 503, body: { error: 'تنظیمات دسترسی داخلی پنل آماده نیست.' } }
+    const serialized = body === undefined ? null : Buffer.from(JSON.stringify(body))
+    const internalRequest = Readable.from(serialized ? [serialized] : [])
+    Object.assign(internalRequest, {
+      method,
+      url: route,
+      headers: {
+        host: 'arcpol.localhost:8000',
+        origin: 'https://arcpol.com',
+        cookie: `${ADMIN_SESSION_COOKIE}=${internalAdminToken}`,
+        'x-arcpol-admin-proxy-key': proxyKey,
+        'x-real-ip': '127.0.0.1',
+        ...(serialized ? { 'content-type': 'application/json', 'content-length': String(serialized.length) } : {}),
+      },
+      socket: { remoteAddress: '127.0.0.1' },
+    })
+    let responseBody = ''
+    const internalResponse = {
+      statusCode: 200,
+      headersSent: false,
+      setHeader() {},
+      end(value = '') { responseBody = Buffer.isBuffer(value) ? value.toString('utf8') : String(value); this.headersSent = true },
+    }
+    await middleware(internalRequest, internalResponse, () => { internalResponse.statusCode = 404; internalResponse.end(JSON.stringify({ error: 'این مسیر مدیریتی وجود ندارد.' })) })
+    let parsed = responseBody
+    try { parsed = JSON.parse(responseBody) } catch {}
+    return { status: internalResponse.statusCode, body: parsed }
+  }
+
+  mcpGateway = createArcpolMcpGateway({
+    projectRoot,
+    database,
+    validateAdminLogin: async (username, password) => (await verifyAdminCredentials(String(username || '').trim(), String(password || ''))) === true,
+    callAdminApi,
+  })
 
   return {
     name: 'arcpol-local-admin-api',

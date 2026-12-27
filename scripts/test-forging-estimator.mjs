@@ -6,6 +6,7 @@ import path from 'node:path'
 import http from 'node:http'
 import { estimateForging, publicTariffIsUsable, validateTariff } from './forging-estimator.mjs'
 import { forgingEstimateHandler, forgingEstimatePlugin, readTariff, saveDraftTariff } from './forging-estimator-api.mjs'
+import { createSeoPageCatalog } from '../src/seo-pages.js'
 
 const tariff = {
   tariffDate: '2026-12-19', validThrough: '2026-12-31', publicEstimatesApproved: true,
@@ -73,6 +74,23 @@ test('Vite hooks install middleware without returning a post hook', () => {
     assert.equal(hook({ middlewares: { use(value) { handler = value; return this } } }), undefined)
     assert.equal(typeof handler, 'function')
   }
+})
+test('the public estimator is included when enabled', () => {
+  assert.equal(createSeoPageCatalog().some((page) => page.basePath === '/forging-estimator'), false)
+  const pages = createSeoPageCatalog({ forgingEstimatorEnabled: true }).filter((page) => page.basePath === '/forging-estimator')
+  assert.equal(pages.length, 2)
+  assert.ok(pages.every((page) => page.indexable === true))
+})
+test('local previews reject forwarded requests', async () => {
+  const handler = forgingEstimateHandler({ projectRoot: '/unused' })
+  let status
+  await handler({
+    method: 'POST', url: '/api/forging-estimate', socket: { remoteAddress: '127.0.0.1' },
+    headers: { host: 'localhost:8000', origin: 'http://localhost:8000', 'x-forwarded-for': '192.0.2.1' },
+  }, {
+    writeHead(value) { status = value }, end() {},
+  }, () => assert.fail('Unexpected fallthrough'))
+  assert.equal(status, 403)
 })
 test('private draft storage and HTTP origin and approval checks', async () => {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'arcpol-forging-test-'))

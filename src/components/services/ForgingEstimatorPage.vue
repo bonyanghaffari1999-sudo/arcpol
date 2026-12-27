@@ -1,6 +1,7 @@
 <script setup>
 import ForgingEstimator from './ForgingEstimator.vue'
 import { serviceSlug } from '../../service-routes.js'
+import { localizedPath } from '../../locale-paths.js'
 
 defineProps({
   locale: { type: String, default: 'fa' },
@@ -13,16 +14,16 @@ const contactPath = '/contact?service=' + encodeURIComponent(service)
 
 <template>
   <div class="page-container estimator-page" :lang="locale === 'en' ? 'en' : 'fa'" :dir="locale === 'en' ? 'ltr' : 'rtl'">
-    <a class="back-link" :href="servicePath + (locale === 'en' ? '?lang=en' : '')">
+    <a class="back-link" :href="localizedPath(servicePath, locale)">
       <span aria-hidden="true">{{ locale === 'en' ? '←' : '→' }}</span>
       {{ locale === 'en' ? 'Back to rebar forging' : 'بازگشت به خدمت فورجینگ' }}
     </a>
     <header>
       <span class="eyebrow">{{ locale === 'en' ? 'ARCPOL / PROJECT TOOLS' : 'ابزارهای پروژه / ARCPOL' }}</span>
-      <h1>{{ locale === 'en' ? 'Rebar forging cost estimator' : 'محاسبه‌گر هزینه فورجینگ میلگرد' }}</h1>
-      <p>{{ locale === 'en' ? 'Get a preliminary estimate for butt-spliced reinforcing bars and prepare a request for a project quote.' : 'هزینه اولیه اجرای فورجینگ (جوش سر‌به‌سر میلگرد) را برآورد کنید و خلاصه پروژه را برای استعلام آماده کنید.' }}</p>
+      <h1>{{ locale === 'en' ? 'Rebar forging joint estimator' : 'محاسبه‌گر تعداد سرجوش فورجینگ میلگرد' }}</h1>
+      <p>{{ locale === 'en' ? 'Estimate butt-spliced rebar joint quantities in the interactive model and prepare a project quotation request.' : 'تعداد تقریبی سرجوش فورجینگ (جوش سر‌به‌سر میلگرد) را در مدل تعاملی محاسبه کنید و خلاصه پروژه را برای استعلام آماده کنید.' }}</p>
     </header>
-    <ForgingEstimator :locale="locale" :company="company" :contact-href="contactPath + (locale === 'en' ? '&lang=en' : '')" />
+    <ForgingEstimator :locale="locale" :company="company" :contact-href="localizedPath(contactPath, locale)" />
   </div>
 </template>
 

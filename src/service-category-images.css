@@ -1,0 +1,17 @@
+
+/* Service category concept images */
+.services-page .service-group-card { --card-inset: clamp(var(--space-4), 2.5vw, var(--space-6)); padding: var(--card-inset); }
+.services-page .service-category-image { position: relative; min-width: 0; margin: 0; overflow: hidden; background: var(--surface-soft); }
+.services-page .service-category-image img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; }
+.services-page .service-category-image figcaption { position: absolute; inset-inline-start: var(--space-2); bottom: var(--space-2); padding: 3px 8px; background: rgba(23, 45, 34, .86); color: #fff; font-size: var(--text-caption); line-height: 1.7; }
+.services-page .service-group-card > .service-category-image { margin: calc(-1 * var(--card-inset)) calc(-1 * var(--card-inset)) var(--space-4); }
+.services-page .additional-services { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); align-items: center; gap: 0 var(--space-6); }
+.services-page .additional-services > .service-category-image { grid-row: span 2; }
+.services-page .additional-services > .additional-services-heading { grid-column: 2; align-self: end; display: flex; align-items: flex-start; flex-direction: column; gap: var(--space-1); margin-bottom: var(--space-4); }
+.services-page .additional-services-heading .eyebrow { margin-bottom: 0; }
+.services-page .additional-services > .service-chips-large { grid-column: 2; align-self: start; }
+.services-page .service-chips-large a span { padding: 0; border: 0; color: inherit; font-size: inherit; }
+@media (max-width: 760px) {
+  .services-page .additional-services { display: block; }
+  .services-page .additional-services > .service-category-image { margin-bottom: var(--space-4); }
+}
