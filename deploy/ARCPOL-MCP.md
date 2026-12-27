@@ -8,7 +8,7 @@ The authenticated MCP endpoint is `https://arcpol.com/mcp`. OAuth uses the curre
 - Resource metadata is available at `/.well-known/oauth-protected-resource/mcp`; authorization metadata is at `/.well-known/oauth-authorization-server`.
 - Admin credentials are checked against the existing systemd `admin-login` credential. Authorization codes last five minutes, access tokens last fifteen minutes, and refresh tokens last thirty days with rotation.
 - MariaDB stores OAuth client registrations and hashes of one-use authorization codes and tokens. It does not store bearer tokens or the admin password.
-- `arcpol_admin_routes` lists panel APIs. `arcpol_admin_request` calls them with the same checks as the admin panel. `arcpol_generate_image` creates a new image and `arcpol_edit_image` edits an image already under the public site directory.
+- `arcpol_articles_list`, `arcpol_article_save` and `arcpol_article_delete` handle articles directly; publishing is immediate. `arcpol_admin_routes` lists panel APIs and `arcpol_admin_request` exposes the remaining admin features with the same checks as the panel. `arcpol_generate_image` creates a new image and `arcpol_edit_image` edits an image already under the public site directory.
 
 ## OpenAI image key
 

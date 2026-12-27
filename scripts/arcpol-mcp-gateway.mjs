@@ -2,6 +2,7 @@ import crypto from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import sharp from 'sharp'
+import { deleteCollectionRecord, idAdminKey, mergeAdminCollection, normalizeAdminOverrides, setCollectionRecord } from '../src/admin-data.js'
 
 const ISSUER = 'https://arcpol.com'
 const RESOURCE = 'https://arcpol.com/mcp'
@@ -76,6 +77,33 @@ export function createArcpolMcpGateway({ projectRoot, database, validateAdminLog
       description: 'فهرست بخش‌ها و مسیرهای پنل را می‌دهد تا ابزار arcpol_admin_request را برای هر کار موجود در پنل به کار ببرید.',
       inputSchema: { type: 'object', properties: {}, additionalProperties: false },
       annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+    },
+    {
+      name: 'arcpol_articles_list',
+      description: 'مقاله‌های فعلی و پیش‌نویس‌های پنل را همراه متن و تصویرشان می‌خواند.',
+      inputSchema: { type: 'object', properties: { query: { type: 'string', maxLength: 200 }, limit: { type: 'integer', minimum: 1, maximum: 200 } }, additionalProperties: false },
+      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+    },
+    {
+      name: 'arcpol_article_save',
+      description: 'مقاله را می‌سازد یا ویرایش می‌کند. انتشار فوری است مگر status را draft بگذارید. متن غنی و تصویر از مسیر عمومی سایت پذیرفته می‌شود.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          id: { type: ['integer', 'string'] },
+          status: { type: 'string', enum: ['published', 'draft'] },
+          article: { type: 'object', properties: { title: { type: 'string', minLength: 1, maxLength: 240 }, author: { type: 'string' }, date: { type: 'string' }, excerpt: { type: 'string', maxLength: 4000 }, path: { type: 'string' }, image: { type: 'string' }, type: { type: 'string' } }, required: ['title'], additionalProperties: true },
+          details: { type: 'object', description: 'جزئیات مقاله، مانند contentHtml یا paragraphs و فایل‌ها.', additionalProperties: true },
+        },
+        required: ['article'], additionalProperties: false,
+      },
+      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+    },
+    {
+      name: 'arcpol_article_delete',
+      description: 'مقاله را از سایت حذف و تغییر را فوراً منتشر می‌کند. شناسهٔ مقاله لازم است.',
+      inputSchema: { type: 'object', properties: { id: { type: ['integer', 'string'] } }, required: ['id'], additionalProperties: false },
+      annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
     },
     {
       name: 'arcpol_admin_request',
@@ -210,6 +238,58 @@ export function createArcpolMcpGateway({ projectRoot, database, validateAdminLog
 
   async function handleTool(name, input, auth) {
     if (name === 'arcpol_admin_routes') return routeCatalog()
+    if (name === 'arcpol_articles_list' || name === 'arcpol_article_save' || name === 'arcpol_article_delete') {
+      const read = await callAdminApi('/api/admin/documents', 'GET')
+      if (read.status < 200 || read.status >= 300) throw new Error(read.body?.error || 'مقاله‌ها خوانده نشدند.')
+      const docs = read.body
+      const overrides = normalizeAdminOverrides(docs.adminOverrides)
+      const base = Array.isArray(docs.siteData?.articles) ? docs.siteData.articles : []
+      const baseDetails = Array.isArray(docs.articleDetails) ? docs.articleDetails : []
+      const articles = mergeAdminCollection(base, overrides.articles, idAdminKey)
+      const details = mergeAdminCollection(baseDetails, overrides.articleDetails, idAdminKey)
+      const save = async (next) => {
+        const result = await callAdminApi('/api/admin/content', 'PUT', next)
+        if (result.status < 200 || result.status >= 300) throw new Error(result.body?.error || 'ذخیره یا انتشار مقاله انجام نشد.')
+        return result.body
+      }
+      if (name === 'arcpol_articles_list') {
+        const query = String(input.query || '').trim().toLocaleLowerCase('fa-IR')
+        const limit = Math.max(1, Math.min(200, Number.isInteger(input.limit) ? input.limit : 100))
+        const found = articles.filter((record) => !query || `${record.title || ''} ${record.excerpt || ''} ${record.author || ''}`.toLocaleLowerCase('fa-IR').includes(query))
+        return { total: found.length, truncated: found.length > limit, articles: found.slice(0, limit).map((record) => ({ ...record, details: details.find((item) => String(item.id) === String(record.id)) || null })) }
+      }
+      if (name === 'arcpol_article_save') {
+        const requestedId = input.id ?? input.article.id
+        const id = requestedId === undefined ? Math.max(0, ...articles.map((record) => Number(record.id) || 0)) + 1 : Number(requestedId)
+        if (!Number.isSafeInteger(id) || id < 1) throw new Error('شناسهٔ مقاله معتبر نیست.')
+        const baseRecord = base.find((record) => String(record.id) === String(id)) || null
+        const current = articles.find((record) => String(record.id) === String(id)) || null
+        if (requestedId !== undefined && !current) throw new Error('مقاله‌ای با این شناسه پیدا نشد.')
+        const record = {
+          ...(current || { id, type: 'مقاله', author: '', date: new Date().toISOString().slice(0, 10), excerpt: '', path: '', image: '' }),
+          ...input.article,
+          id,
+          adminStatus: input.status || 'published',
+        }
+        const baseDetail = baseDetails.find((item) => String(item.id) === String(id)) || null
+        const currentDetail = details.find((item) => String(item.id) === String(id)) || null
+        const detail = { ...(currentDetail || { id, paragraphs: [], files: [] }), ...(input.details || {}), id }
+        const next = structuredClone(overrides)
+        next.articles = setCollectionRecord(next.articles, String(id), baseRecord || record, record, !baseRecord)
+        next.articleDetails = setCollectionRecord(next.articleDetails, String(id), baseDetail || detail, detail, !baseDetail)
+        await save(next)
+        return { id, title: record.title, status: record.adminStatus, url: `/articles/${id}`, published: record.adminStatus === 'published' }
+      }
+      const id = String(input.id)
+      const record = articles.find((item) => String(item.id) === id)
+      if (!record) throw new Error('مقاله‌ای با این شناسه پیدا نشد.')
+      const next = structuredClone(overrides)
+      next.articles = deleteCollectionRecord(next.articles, record, id)
+      const detail = details.find((item) => String(item.id) === id)
+      if (detail) next.articleDetails = deleteCollectionRecord(next.articleDetails, detail, id)
+      await save(next)
+      return { id, deleted: true }
+    }
     if (name === 'arcpol_overview') {
       const result = await callAdminApi('/api/admin/documents', 'GET')
       if (result.status < 200 || result.status >= 300) throw new Error(result.body?.error || 'دادهٔ پنل خوانده نشد.')
