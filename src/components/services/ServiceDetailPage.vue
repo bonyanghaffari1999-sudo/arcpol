@@ -5,6 +5,8 @@ import { serviceDescriptionsEn, serviceGroupsEn, serviceNamesEn } from '../../i1
 import { localizeDigits, numberLocale } from '../../i18n/numbers.js'
 import ServiceScopePreview from './ServiceScopePreview.vue'
 import ServiceGuideContent from './ServiceGuideContent.vue'
+import { serviceGuides } from '../../service-guides.js'
+import { englishGuides } from '../../service-guides-en.js'
 import { forgingEstimatorAvailable } from '../../forging-estimator-availability.js'
 
 const props = defineProps({
@@ -29,6 +31,7 @@ watch(() => props.evidenceLoading, (loading) => {
 }, { immediate: true })
 onUnmounted(() => clearTimeout(evidenceLoadingTimer))
 const displayTitle = computed(() => localizeDigits(isEnglish.value ? serviceNamesEn[props.title] || props.title : props.title, props.locale))
+const headingGuide = computed(() => isEnglish.value ? englishGuides[props.title] : serviceGuides[props.title])
 const displayGroup = computed(() => localizeDigits(isEnglish.value ? serviceGroupsEn[props.group.id]?.title || props.group.title : props.group.title, props.locale))
 const description = computed(() => localizeDigits(isEnglish.value ? serviceDescriptionsEn[props.title] || '' : describeService(props.title), props.locale))
 const backHref = computed(() => `/services?category=${encodeURIComponent(props.group.id)}${isEnglish.value ? '&lang=en' : ''}`)
@@ -88,7 +91,7 @@ function briefReportSummary(value) {
         <div>
           <div class="eyebrow">{{ displayGroup }} <span class="en-label" dir="ltr">/ SERVICE {{ displayGroupNumber }}</span></div>
           <h1 :lang="isEnglish && !serviceNamesEn[title] ? 'fa' : undefined" dir="auto">{{ displayTitle }}</h1>
-          <p v-if="description">{{ description }}</p><p v-else lang="en">An English description for this service is not available yet.</p>
+          <p v-if="headingGuide?.hook">{{ headingGuide.hook }}</p><p v-else-if="description">{{ description }}</p><p v-else lang="en">An English description for this service is not available yet.</p>
         </div>
         <div class="service-detail-actions"><a v-if="isForging && forgingEstimatorAvailable" class="button button-dark" :href="estimatorHref">{{ isEnglish ? 'Estimate forging cost' : 'محاسبه هزینه فورجینگ' }} <span aria-hidden="true"><SiteIcon name="arrow-up-right" /></span></a><a class="button button-outline" :href="buildingHref">{{ isEnglish ? 'Explore this service on the building' : 'جای این خدمت روی ساختمان' }} <span aria-hidden="true"><SiteIcon name="arrow-up-right" /></span></a><a class="button button-dark" :href="contactHref">{{ isEnglish ? 'Discuss this service' : 'گفت‌وگو دربارهٔ این خدمت' }} <span aria-hidden="true"><SiteIcon name="arrow-up-right" /></span></a></div>
       </header>
@@ -98,6 +101,8 @@ function briefReportSummary(value) {
         <div><strong>{{ isEnglish ? 'Scope of work' : 'دامنهٔ همکاری' }}</strong><p>{{ isEnglish ? 'This service can be provided independently or alongside other stages. The scope is defined for each project.' : 'این خدمت می‌تواند به‌صورت مستقل یا در کنار سایر مراحل ارائه شود؛ محدودهٔ هر همکاری با توجه به نیاز پروژه تعریف می‌شود.' }}</p></div>
         <span class="service-detail-code" dir="ltr">ARCPOL / ENGINEERING</span>
       </section>
+
+      <ServiceGuideContent :title="title" :locale="locale" :all-names="allServiceNames" :same-category="group.items || []" :contact-href="contactHref" />
 
       <section class="service-evidence" aria-labelledby="service-evidence-title">
         <div class="service-evidence-heading">
@@ -135,7 +140,6 @@ function briefReportSummary(value) {
           </aside>
         </div>
       </section>
-      <ServiceGuideContent :title="title" :locale="locale" :all-names="allServiceNames" :same-category="group.items || []" :contact-href="contactHref" />
     </div>
   </div>
 </template>
