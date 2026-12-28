@@ -4,11 +4,13 @@ import { describeService } from '../../service-details.js'
 import { serviceDescriptionsEn, serviceGroupsEn, serviceNamesEn } from '../../i18n/services-en.js'
 import { localizeDigits, numberLocale } from '../../i18n/numbers.js'
 import ServiceScopePreview from './ServiceScopePreview.vue'
+import ServiceGuideContent from './ServiceGuideContent.vue'
 import { forgingEstimatorAvailable } from '../../forging-estimator-availability.js'
 
 const props = defineProps({
   title: { type: String, required: true },
   group: { type: Object, required: true },
+  allServiceNames: { type: Array, default: () => [] },
   evidence: { type: Array, default: () => [] },
   evidenceLoading: { type: Boolean, default: false },
   evidenceError: { type: Boolean, default: false },
@@ -133,6 +135,7 @@ function briefReportSummary(value) {
           </aside>
         </div>
       </section>
+      <ServiceGuideContent :title="title" :locale="locale" :all-names="allServiceNames" :same-category="group.items || []" :contact-href="contactHref" />
     </div>
   </div>
 </template>

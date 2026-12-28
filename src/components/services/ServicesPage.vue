@@ -25,6 +25,7 @@ const props = defineProps({
   locale: { type: String, default: 'fa' },
 })
 
+const allServiceNames = computed(() => [...props.serviceGroups.flatMap(group => group.items), ...props.additionalServices])
 const isEnglish = computed(() => props.locale === 'en')
 const displayNumber = (number) => localizeDigits(number, props.locale)
 const serviceLabel = (name) => localizeDigits(isEnglish.value ? serviceNamesEn[name] || name : name, props.locale)
@@ -84,7 +85,7 @@ const selectedService = computed(() => {
   if (group) return { title: props.selectedServiceName, group }
   if (props.additionalServices.includes(props.selectedServiceName)) return {
     title: props.selectedServiceName,
-    group: { id: 'complementary', number: '۰۵', title: 'خدمات تکمیلی', english: 'COMPLEMENTARY SERVICES' },
+    group: { id: 'complementary', number: '۰۵', title: 'خدمات تکمیلی', english: 'COMPLEMENTARY SERVICES', items: props.additionalServices },
   }
   return null
 })
@@ -105,7 +106,7 @@ function serviceHref(item) {
 
 <template>
   <div class="services-page" :lang="isEnglish ? 'en' : 'fa'" :dir="isEnglish ? 'ltr' : 'rtl'">
-    <ServiceDetailPage v-if="selectedService" :title="selectedService.title" :group="selectedService.group" :evidence="serviceEvidence" :evidence-loading="serviceEvidenceLoading" :evidence-error="serviceEvidenceError" :locale="locale" />
+    <ServiceDetailPage v-if="selectedService" :title="selectedService.title" :group="selectedService.group" :all-service-names="allServiceNames" :evidence="serviceEvidence" :evidence-loading="serviceEvidenceLoading" :evidence-error="serviceEvidenceError" :locale="locale" />
     <template v-else>
     <PageIntro title-id="services-page-title">
       <template #eyebrow>{{ isEnglish ? 'ENGINEERING & CONSTRUCTION' : 'خدمات مهندسی و ساخت / OUR SERVICES' }}</template>

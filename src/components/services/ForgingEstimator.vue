@@ -15,9 +15,9 @@ const english = computed(() => props.locale === 'en')
 const tr = (fa, en) => english.value ? en : fa
 const num = (value) => formatNumber(value, props.locale)
 const diameters = [18, 20, 22, 25, 28, 32]
-const group = () => ({ diameter: '20', otherDiameter: '', members: '12', bars: '12', count: '' })
+const group = () => ({ diameter: '20', otherDiameter: '', count: '' })
 const initial = () => ({
-  mode: 'floors', floors: '5', levels: '4', levelsEdited: false, groups: [group()],
+  groups: [group()],
   rootCm: '80', barM: '3', location: 'karaj', difficultSite: false, mixedConditions: false,
 })
 const form = reactive(initial())
@@ -27,11 +27,6 @@ const busy = ref(false)
 let version = 0
 let timer
 
-watch(() => form.floors, (value) => {
-  if (form.levelsEdited) return
-  const floors = parseValue(value)
-  form.levels = floors && Number.isInteger(floors) ? String(Math.max(1, floors - 1)) : ''
-})
 watch(form, () => {
   version++
   result.value = null
@@ -58,42 +53,35 @@ function addGroup() {
   form.groups.push({ ...group(), diameter: String(next) })
 }
 function removeGroup(index) { if (form.groups.length > 1) form.groups.splice(index, 1) }
-function changeFloors(delta) {
-  const current = parseValue(form.floors) || 1
-  form.floors = String(Math.max(1, Math.min(500, Math.round(current) + delta)))
-}
 function payload() {
   return {
-    mode: form.mode, floors: parseValue(form.floors), levels: parseValue(form.levels),
+    mode: 'direct',
     rootCm: parseValue(form.rootCm), barM: parseValue(form.barM), location: form.location,
     difficultSite: form.difficultSite, mixedConditions: form.mixedConditions,
     groups: form.groups.map((item) => ({
       diameter: Number(item.diameter), otherDiameter: item.otherDiameter ? Number(item.otherDiameter) : null,
-      members: parseValue(item.members), bars: parseValue(item.bars), count: parseValue(item.count),
+      count: parseValue(item.count),
     })),
   }
 }
 function valid(value) {
   const int = (n, min, max) => Number.isSafeInteger(n) && n >= min && n <= max
   if (!value.location || !value.rootCm || value.rootCm > 1000 || !value.barM || value.barM > 100) return false
-  if (value.mode === 'floors' && (!int(value.floors, 1, 500) || !int(value.levels, 1, value.floors + 1))) return false
-  const groupsValid = value.groups.every((item) => item.diameter !== item.otherDiameter && (value.mode === 'floors'
-    ? int(item.members, 1, 10000) && int(item.bars, 1, 500) : int(item.count, 1, 10000000)))
+  const groupsValid = value.groups.every((item) => item.diameter !== item.otherDiameter && int(item.count, 1, 10000000))
   if (!groupsValid) return false
-  const count = value.groups.reduce((sum, item) => sum + (value.mode === 'floors' ? value.levels * item.members * item.bars : item.count), 0)
+  const count = value.groups.reduce((sum, item) => sum + item.count, 0)
   return int(count, 1, 10000000)
 }
 const currentValue = computed(payload)
 const quantityLines = computed(() => {
   const value = currentValue.value
   const int = (n, max) => Number.isSafeInteger(n) && n > 0 && n <= max
-  if (value.mode === 'floors' && (!int(value.floors, 500) || !int(value.levels, value.floors + 1))) return []
   const counts = new Map()
   for (const item of value.groups) {
     if (!diameters.includes(item.diameter) || (item.otherDiameter && (!diameters.includes(item.otherDiameter) || item.diameter === item.otherDiameter))) return []
-    if (value.mode === 'floors' ? !int(item.members, 10000) || !int(item.bars, 500) : !int(item.count, 10000000)) return []
+    if (!int(item.count, 10000000)) return []
     const diameter = Math.max(item.diameter, item.otherDiameter || 0)
-    const count = value.mode === 'floors' ? value.levels * item.members * item.bars : item.count
+    const count = item.count
     counts.set(diameter, (counts.get(diameter) || 0) + count)
   }
   const lines = [...counts].sort(([a], [b]) => a - b).map(([diameter, count]) => ({ diameter, count }))
@@ -150,14 +138,10 @@ const summary = computed(() => {
   const data = result.value
   const lines = [
     tr('درخواست بررسی فورجینگ میلگرد', 'Rebar forging estimate request'),
-    form.mode === 'floors'
-      ? tr('طبقات و ترازهای اتصال: ', 'Floors and joint levels: ') + num(parseValue(form.floors)) + ' / ' + num(parseValue(form.levels))
-      : tr('روش ورود: تعداد مستقیم سرجوش', 'Method: direct joint count'),
+    tr('روش ورود: تعداد مستقیم سرجوش', 'Method: direct joint count'),
     ...form.groups.map((item) => {
       const diameter = num(Number(item.diameter)) + (item.otherDiameter ? ' / ' + num(Number(item.otherDiameter)) : '')
-      return tr('قطر: ', 'Diameter: ') + diameter + ' · ' + (form.mode === 'floors'
-        ? tr('اعضا × میلگرد هر عضو: ', 'Members × bars per member: ') + num(parseValue(item.members)) + ' × ' + num(parseValue(item.bars))
-        : tr('تعداد: ', 'Count: ') + num(parseValue(item.count)))
+      return tr('قطر: ', 'Diameter: ') + diameter + ' · ' + tr('تعداد: ', 'Count: ') + num(parseValue(item.count))
     }),
     tr('تعداد سرجوش: ', 'Joints: ') + num(data.totalJoints),
     tr('طول ریشه (سانتی‌متر): ', 'Starter length (cm): ') + num(parseValue(form.rootCm)),
@@ -192,32 +176,14 @@ function download() {
         <span class="eyebrow">{{ tr('ابزار برآورد پروژه', 'PROJECT ESTIMATOR') }}</span>
         <h2 id="estimator-title">{{ embedded ? tr('محاسبه‌گر تعاملی فورجینگ', 'Interactive forging estimator') : tr('اطلاعات پروژه', 'Project details') }}</h2>
       </div>
-      <p>{{ tr('طبقات و میلگردها را تغییر دهید و اثر آن را همان لحظه در مدل و برآورد ببینید. مقادیر اولیه نمونه‌اند و تعداد نهایی به نقشه سازه بستگی دارد.', 'Change floors and bars to see their effect on the model and estimate immediately. Initial values are examples. Final quantities depend on the structural drawings.') }}</p>
+      <p>{{ tr('تعداد سرجوش را به تفکیک قطر وارد کنید؛ شرایط اجرا را بررسی کنید و خلاصه استعلام را آماده کنید. تعداد نهایی باید مطابق نقشه و متره پروژه باشد.', 'Enter joint counts by bar diameter, review site conditions and prepare the quote request. The final quantities must be checked against the project drawings and takeoff.') }}</p>
     </div>
 
     <div class="workspace">
     <form class="estimator-form" @submit.prevent="calculate()">
       <fieldset>
-        <legend>{{ tr('۱. روش تعیین تعداد', '1. Quantity method') }}</legend>
-        <div class="mode-options">
-          <label><input v-model="form.mode" type="radio" value="floors">{{ tr('برآورد از طبقات و اعضا', 'Estimate from floors and members') }}</label>
-          <label><input v-model="form.mode" type="radio" value="direct">{{ tr('تعداد سرجوش را می‌دانم', 'Enter joint count directly') }}</label>
-        </div>
-        <p v-if="form.mode === 'floors'" class="hint">{{ tr('فرض اولیه نمونه است. تعداد اعضا، تعداد و قطر میلگردها و شرایط اجرا را مطابق پروژه تغییر دهید.', 'The initial values are an example. Adjust member counts, bars, diameters and site conditions to match the project.') }}</p>
-        <div v-if="form.mode === 'floors'" class="fields">
-          <div class="field">
-            <label for="forging-floors">{{ tr('تعداد طبقات ساختمان', 'Number of floors') }}</label>
-            <div class="stepper">
-              <button type="button" :aria-label="tr('کاهش طبقات', 'Decrease floors')" :disabled="parseValue(form.floors) <= 1" @click="changeFloors(-1)">−</button>
-              <input id="forging-floors" v-model="form.floors" inputmode="numeric" placeholder="5" autocomplete="off">
-              <button type="button" :aria-label="tr('افزایش طبقات', 'Increase floors')" :disabled="parseValue(form.floors) >= 500" @click="changeFloors(1)">+</button>
-            </div>
-          </div>
-          <label>{{ tr('تعداد ترازهای دارای اتصال', 'Levels with joints') }}
-            <input v-model="form.levels" inputmode="numeric" placeholder="4" autocomplete="off" @input="form.levelsEdited = true">
-          </label>
-          <p class="hint full">{{ tr('ترازها ابتدا یک کمتر از تعداد طبقات، با حداقل یک تراز، در نظر گرفته می‌شوند. تعداد واقعی ترازهای اتصال را طبق نقشه وارد کنید.', 'The initial level count is one less than the floor count, with a minimum of one. Adjust it to the actual number of joint levels shown on the drawings.') }}</p>
-        </div>
+        <legend>{{ tr('۱. تعداد سرجوش به تفکیک قطر', '1. Joint count by diameter') }}</legend>
+        <p class="hint">{{ tr('تعداد اتصال‌های واقعی هر گروه را وارد کنید؛ در صورت تفاوت قطر، قطر دوم را هم مشخص کنید.', 'Enter the actual joint count for each group and select the second diameter for transitions.') }}</p>
         <div v-for="(item, index) in form.groups" :key="index" class="group">
           <div class="group-heading">
             <strong>{{ tr('گروه میلگرد', 'Bar group') }} {{ num(index + 1) }}</strong>
@@ -239,15 +205,7 @@ function download() {
                 <option v-for="d in diameters.filter((d) => String(d) !== item.diameter)" :key="d" :value="String(d)">{{ num(d) }}</option>
               </select>
             </label>
-            <template v-if="form.mode === 'floors'">
-              <label>{{ tr('تعداد اعضای مشابه در هر تراز', 'Similar members per level') }}
-                <input v-model="item.members" inputmode="numeric" placeholder="12" autocomplete="off">
-              </label>
-              <label>{{ tr('تعداد میلگرد هر عضو در این قطر', 'Bars of this diameter per member') }}
-                <input v-model="item.bars" inputmode="numeric" placeholder="12" autocomplete="off">
-              </label>
-            </template>
-            <label v-else>{{ tr('تعداد سرجوش این گروه', 'Joint count for this group') }}
+            <label>{{ tr('تعداد سرجوش این گروه', 'Joint count for this group') }}
               <input v-model="item.count" inputmode="numeric" placeholder="200" autocomplete="off">
             </label>
           </div>
@@ -278,7 +236,7 @@ function download() {
       </fieldset>
       <div class="form-actions">
         <button class="button button-dark" type="submit">{{ tr('محاسبه دوباره', 'Recalculate') }}</button>
-        <button class="text-button" type="button" @click="reset">{{ tr('بازنشانی به نمونه', 'Reset to example') }}</button>
+        <button class="text-button" type="button" @click="reset">{{ tr('پاک‌کردن ورودی‌ها', 'Reset inputs') }}</button>
       </div>
       <p v-if="error" class="error" role="alert">{{ error }} <a :href="contactHref">{{ tr('تماس با شرکت', 'Contact the company') }}</a></p>
     </form>
@@ -321,18 +279,13 @@ function download() {
 fieldset { min-width: 0; margin: 0 0 var(--space-6); padding: 0 0 var(--space-6); border: 0; border-bottom: 1px solid var(--border-subtle); }
 legend, .group-heading strong { color: var(--brand-forest); font-weight: 600; }
 legend { margin-bottom: var(--space-3); font-size: var(--text-card-title); }
-.mode-options, .form-actions, .group-heading { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
-.mode-options { margin-bottom: var(--space-4); }
-.mode-options label, .check { display: flex; align-items: center; gap: .55rem; }
-.mode-options label { padding: .6rem .9rem; border: 1px solid var(--border-subtle); }
-input[type=radio], input[type=checkbox] { accent-color: var(--brand-green); width: 1.1rem; height: 1.1rem; flex: 0 0 auto; }
+.form-actions, .group-heading { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+.check { display: flex; align-items: center; gap: .55rem; }
+input[type=checkbox] { accent-color: var(--brand-green); width: 1.1rem; height: 1.1rem; flex: 0 0 auto; }
 .fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
 .fields label, .field, .diameter-field { display: grid; align-content: start; gap: .4rem; min-width: 0; color: var(--text-primary); font-size: var(--text-small); }
 .fields input, .fields select { box-sizing: border-box; width: 100%; min-width: 0; min-height: 44px; padding: .55rem .7rem; border: 1px solid var(--border-subtle); border-radius: 0; background: var(--surface-ivory); color: var(--text-primary); font: inherit; }
 .fields input:focus-visible, .fields select:focus-visible, button:focus-visible, a:focus-visible { outline: 2px solid var(--brand-green); outline-offset: 2px; }
-.stepper { display: grid; grid-template-columns: 38px minmax(0, 1fr) 38px; min-height: 44px; border: 1px solid var(--border-strong); border-radius: 8px; overflow: hidden; }
-.stepper input { border: 0; text-align: center; padding-inline: .2rem; background: var(--surface-paper); }
-.stepper button { border: 0; color: var(--brand-forest); background: var(--surface-soft); font: inherit; font-size: 1.25rem; cursor: pointer; }
 .diameter-options { display: flex; flex-wrap: wrap; gap: .35rem; }
 .diameter-options button { flex: 1 0 42px; display: grid; justify-items: center; align-content: center; gap: .2rem; min-height: 55px; border: 1px solid var(--border-subtle); border-radius: 8px; color: var(--text-secondary); background: white; font: inherit; font-size: .8rem; cursor: pointer; }
 .diameter-options button[aria-pressed=true] { border-color: var(--brand-green); color: var(--brand-forest); background: var(--surface-mint); font-weight: 600; }
