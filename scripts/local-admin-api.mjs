@@ -1,7 +1,9 @@
 import crypto from 'node:crypto'
-import { Readable } from 'node:stream'
+import { Readable, Writable } from 'node:stream'
 import { sanitizeOverrideRichContent } from './rich-content.mjs'
 import { createAdminNotesStore } from './admin-notes.mjs'
+import { handleAdminFiles } from './admin-files.mjs'
+import { readOperationsSnapshot } from './operations-snapshot.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
@@ -419,7 +421,7 @@ export function localAdminApi(projectRoot) {
       return sendJson(response, 403, { error: 'دسترسی مدیریتی معتبر نیست.' })
     }
 
-    const isMutation = ['POST', 'PUT', 'DELETE'].includes(request.method)
+    const isMutation = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method)
     if (isMutation && !sameOriginLocalRequest(request)) {
       return sendJson(response, 403, { error: 'مبدأ درخواست معتبر نیست.' })
     }
@@ -462,6 +464,17 @@ export function localAdminApi(projectRoot) {
       }
       if (url.pathname.startsWith('/api/admin/') && !adminSessionFor(request)) {
         return sendJson(response, 401, { error: 'برای ادامه وارد پنل مدیریت شوید.' })
+      }
+      if (url.pathname.startsWith('/api/admin/files')) {
+        const outputDirectory = path.resolve(process.env.SEO_OUTPUT_DIR || path.join(projectRoot, 'dist'))
+        await handleAdminFiles(request, response, url, {
+          base: path.join(projectRoot, '.local-data', 'admin-file-manager'),
+          siteRoot: outputDirectory,
+          projectRoot,
+          readJson,
+          sendJson,
+        })
+        return
       }
       if (url.pathname === '/api/admin/forging-tariff') {
         if (request.method === 'GET') {
@@ -511,6 +524,10 @@ export function localAdminApi(projectRoot) {
           : await fs.promises.access(`${overridesFile}.bak`).then(() => true, () => false)
         const remoteAccess = process.env.ARCPOL_REMOTE_ADMIN === 'true'
         return sendJson(response, 200, { enabled: true, localOnly: !remoteAccess, remoteAccess, hasBackup, storage: mariaDbEnabled ? 'mariadb' : 'json' })
+      }
+      if (request.method === 'GET' && url.pathname === '/api/admin/operations') {
+        try { return sendJson(response, 200, await readOperationsSnapshot()) }
+        catch { return sendJson(response, 503, { error: 'گزارش عملیات هنوز آماده نیست؛ جمع‌آوری بعدی را بررسی کنید.' }) }
       }
       if (request.method === 'GET' && url.pathname === '/api/site-content') {
         const includeProjectArchive = url.searchParams.get('includeProjectArchive') === '1'
@@ -921,8 +938,25 @@ export function localAdminApi(projectRoot) {
         }
         await fs.promises.mkdir(mediaDirectory, { recursive: true })
         const filename = `${crypto.randomUUID()}.${extension}`
-        await fs.promises.writeFile(path.join(mediaDirectory, filename), image, { flag: 'wx' })
-        if (await database.isConfigured()) await database.upsertMediaAssets([{ path: `/uploads/admin/${filename}`, name: filename, type: value.type, bytes: image.length, category: 'uploaded', private: false, storagePath: `public/uploads/admin/${filename}` }])
+        const sourceTarget = path.join(mediaDirectory, filename)
+        const outputDirectory = path.resolve(process.env.SEO_OUTPUT_DIR || path.join(projectRoot, 'dist'))
+        const outputTarget = path.join(outputDirectory, 'uploads', 'admin', filename)
+        let sourceWritten = false
+        let outputWritten = false
+        try {
+          await fs.promises.writeFile(sourceTarget, image, { flag: 'wx' })
+          sourceWritten = true
+          if (path.resolve(outputTarget) !== path.resolve(sourceTarget)) {
+            await fs.promises.mkdir(path.dirname(outputTarget), { recursive: true })
+            await fs.promises.writeFile(outputTarget, image, { flag: 'wx' })
+            outputWritten = true
+          }
+          if (await database.isConfigured()) await database.upsertMediaAssets([{ path: `/uploads/admin/${filename}`, name: filename, type: value.type, bytes: image.length, category: 'uploaded', private: false, storagePath: `public/uploads/admin/${filename}` }])
+        } catch (error) {
+          if (sourceWritten) await fs.promises.unlink(sourceTarget).catch(() => {})
+          if (outputWritten) await fs.promises.unlink(outputTarget).catch(() => {})
+          throw error
+        }
         return sendJson(response, 201, { path: `/uploads/admin/${filename}` })
       }
       return sendJson(response, 404, { error: 'این مسیر مدیریتی وجود ندارد.' })
@@ -961,17 +995,53 @@ export function localAdminApi(projectRoot) {
       },
       socket: { remoteAddress: '127.0.0.1' },
     })
-    let responseBody = ''
-    const internalResponse = {
-      statusCode: 200,
-      headersSent: false,
-      setHeader() {},
-      end(value = '') { responseBody = Buffer.isBuffer(value) ? value.toString('utf8') : String(value); this.headersSent = true },
+    const responseChunks = []
+    const responseHeaders = new Map()
+    let responseBytes = 0
+    let responseTooLarge = false
+    const maxInternalResponseBytes = 16 * 1024 * 1024
+    const internalResponse = new Writable({
+      write(chunk, encoding, callback) {
+        internalResponse.headersSent = true
+        const value = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk, encoding)
+        responseBytes += value.length
+        if (responseBytes <= maxInternalResponseBytes) responseChunks.push(value)
+        else responseTooLarge = true
+        callback()
+      },
+    })
+    internalResponse.statusCode = 200
+    internalResponse.headersSent = false
+    internalResponse.setHeader = (name, value) => responseHeaders.set(String(name).toLowerCase(), value)
+    internalResponse.getHeader = (name) => responseHeaders.get(String(name).toLowerCase())
+    internalResponse.writeHead = (status, headers = {}) => {
+      internalResponse.statusCode = status
+      for (const [name, value] of Object.entries(headers)) internalResponse.setHeader(name, value)
+      internalResponse.headersSent = true
+      return internalResponse
+    }
+    const writableEnd = internalResponse.end.bind(internalResponse)
+    internalResponse.end = (...args) => {
+      internalResponse.headersSent = true
+      return writableEnd(...args)
     }
     await middleware(internalRequest, internalResponse, () => { internalResponse.statusCode = 404; internalResponse.end(JSON.stringify({ error: 'این مسیر مدیریتی وجود ندارد.' })) })
-    let parsed = responseBody
-    try { parsed = JSON.parse(responseBody) } catch {}
-    return { status: internalResponse.statusCode, body: parsed }
+    if (!internalResponse.writableFinished) {
+      await new Promise((resolve, reject) => {
+        internalResponse.once('finish', resolve)
+        internalResponse.once('error', reject)
+      })
+    }
+    if (responseTooLarge) return { status: 413, body: { error: 'پاسخ فایل بزرگ‌تر از حد مجاز MCP است.' } }
+    const bytes = Buffer.concat(responseChunks)
+    const contentType = String(responseHeaders.get('content-type') || '')
+    let parsed = bytes
+    if (/\bjson\b/i.test(contentType)) {
+      try { parsed = JSON.parse(bytes.toString('utf8')) } catch { parsed = bytes.toString('utf8') }
+    } else if (!contentType || /^(?:text\/|application\/(?:xml|javascript|x-www-form-urlencoded))/i.test(contentType)) {
+      parsed = bytes.toString('utf8')
+    }
+    return { status: internalResponse.statusCode, body: parsed, contentType }
   }
 
   mcpGateway = createArcpolMcpGateway({
